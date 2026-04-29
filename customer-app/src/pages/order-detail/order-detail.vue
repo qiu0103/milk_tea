@@ -1,0 +1,124 @@
+<template>
+  <view class="page" v-if="order">
+    <view class="card">
+      <text class="row">订单号 {{ order.orderNo }}</text>
+      <text class="row">状态 {{ statusText }}</text>
+      <text class="row strong">应付 ¥{{ order.totalAmount }}</text>
+      <text class="row sub" v-if="order.paidAt">支付时间 {{ order.paidAt }}</text>
+    </view>
+    <view class="card">
+      <text class="h">商品明细</text>
+      <view v-for="it in order.items" :key="it.id" class="line">
+        <text>{{ it.productNameSnapshot }} × {{ it.quantity }}</text>
+        <text>¥{{ it.lineTotal }}</text>
+      </view>
+    </view>
+    <button
+      v-if="order.status === 'PENDING_PAYMENT'"
+      type="primary"
+      class="pay"
+      :loading="paying"
+      @click="pay"
+    >
+      确认支付（模拟）
+    </button>
+    <view v-else class="done">支付完成</view>
+  </view>
+</template>
+
+<script setup>
+import { ref, computed } from 'vue'
+import { onLoad, onShow } from '@dcloudio/uni-app'
+import { request } from '../../utils/request'
+
+const order = ref(null)
+const paying = ref(false)
+let oid = 0
+
+const statusText = computed(() => {
+  if (!order.value) return ''
+  return order.value.status === 'PAID' ? '已支付' : '待支付'
+})
+
+onLoad((q) => {
+  oid = Number(q.id)
+})
+
+onShow(async () => {
+  if (!uni.getStorageSync('mt_token')) {
+    uni.reLaunch({ url: '/pages/login/login' })
+    return
+  }
+  await load()
+})
+
+async function load() {
+  try {
+    order.value = await request({ url: '/orders/' + oid })
+  } catch (e) {
+    uni.showToast({ title: e.message || '加载失败', icon: 'none' })
+  }
+}
+
+async function pay() {
+  paying.value = true
+  try {
+    await request({ url: '/orders/' + oid + '/pay', method: 'POST' })
+    await load()
+    uni.showToast({ title: '支付成功', icon: 'success' })
+  } catch (e) {
+    uni.showToast({ title: e.message || '支付失败', icon: 'none' })
+  } finally {
+    paying.value = false
+  }
+}
+</script>
+
+<style scoped>
+.page {
+  padding: 24rpx;
+}
+.card {
+  background: #fff;
+  border-radius: 16rpx;
+  padding: 28rpx;
+  margin-bottom: 24rpx;
+}
+.row {
+  display: block;
+  font-size: 28rpx;
+  margin-bottom: 12rpx;
+  color: #333;
+}
+.strong {
+  font-weight: 700;
+  font-size: 32rpx;
+  color: #c97a3c;
+}
+.sub {
+  color: #888;
+  font-size: 24rpx;
+}
+.h {
+  font-weight: 600;
+  display: block;
+  margin-bottom: 16rpx;
+}
+.line {
+  display: flex;
+  justify-content: space-between;
+  font-size: 26rpx;
+  color: #555;
+  margin-bottom: 8rpx;
+}
+.pay {
+  margin-top: 32rpx;
+  border-radius: 999rpx;
+}
+.done {
+  text-align: center;
+  margin-top: 32rpx;
+  color: #52c41a;
+  font-size: 30rpx;
+}
+</style>

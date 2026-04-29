@@ -1,0 +1,174 @@
+package com.milktea.service;
+
+import com.milktea.domain.OrderItem;
+import com.milktea.domain.OrderStatus;
+import com.milktea.domain.Product;
+import com.milktea.domain.Role;
+import com.milktea.domain.ShopOrder;
+import com.milktea.repository.ShopOrderRepository;
+import com.milktea.security.AuthUser;
+import com.milktea.web.dto.CreateOrderRequest;
+import com.milktea.web.dto.OrderDetailDto;
+import com.milktea.web.dto.OrderItemDto;
+import com.milktea.web.dto.PageResponse;
+import com.milktea.web.dto.PayResultDto;
+import com.milktea.web.error.ApiException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.UUID;
+
+@Service
+@Transactional(readOnly = true)
+public class OrderService {
+
+    private static final int DEFAULT_PAGE_SIZE = 10;
+    private static final int MAX_PAGE_SIZE = 100;
+
+    private final ShopOrderRepository shopOrderRepository;
+    private final ProductService productService;
+
+    public OrderService(ShopOrderRepository shopOrderRepository, ProductService productService) {
+        this.shopOrderRepository = shopOrderRepository;
+        this.productService = productService;
+    }
+
+    @Transactional
+    public OrderDetailDto createOrder(AuthUser user, CreateOrderRequest req) {
+        if (user.role() != Role.CUSTOMER) {
+            throw ApiException.forbidden("仅顾客可下单");
+        }
+        if (req.quantity() != 1) {
+            throw ApiException.badRequest("当前仅支持数量为 1");
+        }
+        Product p = productService.getSellableProductOrThrow(req.productId());
+        ShopOrder order = new ShopOrder();
+        order.setOrderNo(generateOrderNo());
+        order.setUserId(user.id());
+        order.setStatus(OrderStatus.PENDING_PAYMENT);
+        BigDecimal lineTotal = p.getPrice().multiply(BigDecimal.valueOf(req.quantity()));
+        order.setTotalAmount(lineTotal);
+
+        OrderItem line = new OrderItem();
+        line.setProductId(p.getId());
+        line.setProductNameSnapshot(p.getName());
+        line.setUnitPriceSnapshot(p.getPrice());
+        line.setQuantity(req.quantity());
+        line.setLineTotal(lineTotal);
+        order.addItem(line);
+
+        shopOrderRepository.save(order);
+        return toDetail(order);
+    }
+
+    public PageResponse<OrderDetailDto> listMyOrders(AuthUser user, int page, int size) {
+        if (user.role() != Role.CUSTOMER) {
+            throw ApiException.forbidden("仅顾客可查看本人订单");
+        }
+        PageRequest pr = PageRequest.of(normalizePage(page), clampSize(size), Sort.by(Sort.Direction.DESC, "createdAt"));
+        Page<ShopOrder> result = shopOrderRepository.findByUserIdOrderByCreatedAtDesc(user.id(), pr);
+        return mapPage(result);
+    }
+
+    public PageResponse<OrderDetailDto> listAllForAdmin(int page, int size) {
+        PageRequest pr = PageRequest.of(normalizePage(page), clampSize(size), Sort.by(Sort.Direction.DESC, "createdAt"));
+        Page<ShopOrder> result = shopOrderRepository.findAllByOrderByCreatedAtDesc(pr);
+        return mapPage(result);
+    }
+
+    public OrderDetailDto getOrder(AuthUser viewer, Long orderId) {
+        ShopOrder order = shopOrderRepository.findById(orderId)
+                .orElseThrow(() -> ApiException.notFound("订单不存在"));
+        if (viewer.role() == Role.ADMIN) {
+            return toDetail(order);
+        }
+        if (viewer.role() == Role.CUSTOMER) {
+            if (!order.getUserId().equals(viewer.id())) {
+                throw ApiException.forbidden("不可查看他人订单");
+            }
+            return toDetail(order);
+        }
+        throw ApiException.forbidden("无权限");
+    }
+
+    @Transactional
+    public PayResultDto pay(AuthUser user, Long orderId) {
+        if (user.role() != Role.CUSTOMER) {
+            throw ApiException.forbidden("仅顾客可支付");
+        }
+        ShopOrder order = shopOrderRepository.findByIdAndUserId(orderId, user.id())
+                .orElseThrow(() -> ApiException.forbidden("不可操作他人订单"));
+        if (order.getStatus() == OrderStatus.PAID) {
+            return new PayResultDto(order.getId(), order.getOrderNo(), order.getStatus().name(), true);
+        }
+        if (order.getStatus() != OrderStatus.PENDING_PAYMENT) {
+            throw ApiException.conflict("订单状态不可支付");
+        }
+        Instant now = Instant.now();
+        order.setStatus(OrderStatus.PAID);
+        order.setPaidAt(now);
+        order.setUpdatedAt(now);
+        shopOrderRepository.save(order);
+        return new PayResultDto(order.getId(), order.getOrderNo(), order.getStatus().name(), false);
+    }
+
+    private String generateOrderNo() {
+        return "MT" + UUID.randomUUID().toString().replace("-", "").substring(0, 24).toUpperCase();
+    }
+
+    private OrderDetailDto toDetail(ShopOrder o) {
+        var items = o.getItems().stream()
+                .map(this::toItemDto)
+                .toList();
+        String paidAt = o.getPaidAt() != null ? o.getPaidAt().toString() : null;
+        return new OrderDetailDto(
+                o.getId(),
+                o.getOrderNo(),
+                o.getUserId(),
+                o.getStatus().name(),
+                o.getTotalAmount(),
+                o.getCreatedAt().toString(),
+                o.getUpdatedAt().toString(),
+                paidAt,
+                items
+        );
+    }
+
+    private OrderItemDto toItemDto(OrderItem i) {
+        return new OrderItemDto(
+                i.getId(),
+                i.getProductId(),
+                i.getProductNameSnapshot(),
+                i.getUnitPriceSnapshot(),
+                i.getQuantity(),
+                i.getLineTotal()
+        );
+    }
+
+    private int normalizePage(int page) {
+        return Math.max(0, page);
+    }
+
+    private int clampSize(int size) {
+        if (size <= 0) {
+            return DEFAULT_PAGE_SIZE;
+        }
+        return Math.min(size, MAX_PAGE_SIZE);
+    }
+
+    private PageResponse<OrderDetailDto> mapPage(Page<ShopOrder> page) {
+        return new PageResponse<>(
+                page.getContent().stream().map(this::toDetail).toList(),
+                page.getTotalElements(),
+                page.getNumber(),
+                page.getSize(),
+                page.getTotalPages(),
+                page.isLast()
+        );
+    }
+}
