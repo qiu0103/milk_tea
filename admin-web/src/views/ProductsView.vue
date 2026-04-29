@@ -37,7 +37,7 @@
       @current-change="load"
     />
 
-    <el-dialog v-model="dialog" :title="editing ? '编辑商品' : '新增商品'" width="560px" @closed="resetForm">
+    <el-dialog v-model="dialog" :title="editing ? '编辑商品' : '新增商品'" width="640px" @closed="resetForm">
       <el-form :model="form" label-width="88px">
         <el-form-item label="名称" required>
           <el-input v-model="form.name" />
@@ -76,6 +76,25 @@
             <el-option label="下架" value="OFF_SHELF" />
           </el-select>
         </el-form-item>
+        <el-divider content-position="left">规格选项（每栏单选，顾客下单必选）</el-divider>
+        <div class="option-toolbar">
+          <el-button type="primary" link @click="addOptionGroup">添加规格栏</el-button>
+        </div>
+        <div v-for="(grp, gi) in form.optionGroups" :key="gi" class="option-group">
+          <div class="option-group-head">
+            <el-input v-model="grp.name" placeholder="栏名称，如 甜度" style="flex: 1; margin-right: 8px" />
+            <el-input-number v-model="grp.sortOrder" :min="0" placeholder="排序" style="width: 110px" />
+            <el-button type="danger" link @click="removeOptionGroup(gi)">删除栏</el-button>
+          </div>
+          <div v-for="(val, vi) in grp.values" :key="vi" class="option-value-row">
+            <el-input v-model="val.label" placeholder="选项，如 七分糖" style="flex: 1" />
+            <el-input-number v-model="val.sortOrder" :min="0" style="width: 100px" />
+            <el-button v-if="grp.values.length > 1" type="danger" link @click="removeOptionValue(gi, vi)">
+              删
+            </el-button>
+          </div>
+          <el-button type="primary" link size="small" @click="addOptionValue(gi)">添加选项</el-button>
+        </div>
       </el-form>
       <template #footer>
         <el-button @click="dialog = false">取消</el-button>
@@ -105,9 +124,22 @@ const form = ref({
   price: 15,
   imageUrl: '',
   description: '',
-  shelfStatus: 'ON_SHELF'
+  shelfStatus: 'ON_SHELF',
+  optionGroups: []
 })
 let editId = null
+
+function normalizeOptionGroups(raw) {
+  const list = raw && raw.length ? raw : []
+  return list.map((g, gi) => ({
+    name: g.name || '',
+    sortOrder: typeof g.sortOrder === 'number' ? g.sortOrder : gi * 10,
+    values: (g.values && g.values.length ? g.values : [{ label: '', sortOrder: 0 }]).map((v, vi) => ({
+      label: v.label || '',
+      sortOrder: typeof v.sortOrder === 'number' ? v.sortOrder : vi * 10
+    }))
+  }))
+}
 
 function triggerFilePick() {
   multiFileRef.value?.click()
@@ -161,6 +193,29 @@ async function uploadImageFiles(files) {
   }
 }
 
+function addOptionGroup() {
+  const n = form.value.optionGroups.length
+  form.value.optionGroups.push({
+    name: '',
+    sortOrder: n * 10,
+    values: [{ label: '', sortOrder: 0 }]
+  })
+}
+
+function removeOptionGroup(gi) {
+  form.value.optionGroups.splice(gi, 1)
+}
+
+function addOptionValue(gi) {
+  const grp = form.value.optionGroups[gi]
+  const vn = grp.values.length
+  grp.values.push({ label: '', sortOrder: vn * 10 })
+}
+
+function removeOptionValue(gi, vi) {
+  form.value.optionGroups[gi].values.splice(vi, 1)
+}
+
 async function load() {
   loading.value = true
   try {
@@ -191,7 +246,8 @@ function openEdit(row) {
     price: Number(row.price),
     imageUrl: row.imageUrl || '',
     description: row.description || '',
-    shelfStatus: row.shelfStatus
+    shelfStatus: row.shelfStatus,
+    optionGroups: normalizeOptionGroups(row.optionGroups)
   }
   dialog.value = true
 }
@@ -202,8 +258,24 @@ function resetForm() {
     price: 15,
     imageUrl: '',
     description: '',
-    shelfStatus: 'ON_SHELF'
+    shelfStatus: 'ON_SHELF',
+    optionGroups: []
   }
+}
+
+function buildOptionGroupsPayload() {
+  return form.value.optionGroups
+    .map((g) => {
+      const name = (g.name || '').trim()
+      const values = (g.values || [])
+        .map((v) => ({
+          label: (v.label || '').trim(),
+          sortOrder: v.sortOrder ?? 0
+        }))
+        .filter((v) => v.label.length > 0)
+      return { name, sortOrder: g.sortOrder ?? 0, values }
+    })
+    .filter((g) => g.name.length > 0 && g.values.length > 0)
 }
 
 async function save() {
@@ -214,7 +286,8 @@ async function save() {
       price: form.value.price,
       imageUrl: form.value.imageUrl || '',
       description: form.value.description || '',
-      shelfStatus: form.value.shelfStatus
+      shelfStatus: form.value.shelfStatus,
+      optionGroups: buildOptionGroupsPayload()
     }
     if (editing.value && editId) {
       await api.put(`/admin/products/${editId}`, body)
@@ -270,5 +343,25 @@ onMounted(load)
   width: 120px;
   height: 120px;
   border-radius: 8px;
+}
+.option-toolbar {
+  margin-bottom: 8px;
+}
+.option-group {
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 12px;
+}
+.option-group-head {
+  display: flex;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.option-value-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
 }
 </style>

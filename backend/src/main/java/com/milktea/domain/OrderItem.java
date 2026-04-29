@@ -39,6 +39,9 @@ public class OrderItem {
     @Column(name = "line_total", nullable = false, precision = 10, scale = 2)
     private BigDecimal lineTotal;
 
+    @Column(name = "options_snapshot", columnDefinition = "TEXT")
+    private String optionsSnapshot;
+
     public Long getId() {
         return id;
     }
@@ -93,5 +96,13 @@ public class OrderItem {
 
     public void setLineTotal(BigDecimal lineTotal) {
         this.lineTotal = lineTotal;
+    }
+
+    public String getOptionsSnapshot() {
+        return optionsSnapshot;
+    }
+
+    public void setOptionsSnapshot(String optionsSnapshot) {
+        this.optionsSnapshot = optionsSnapshot;
     }
 }

@@ -8,6 +8,7 @@ public record OrderItemDto(
         String productNameSnapshot,
         BigDecimal unitPriceSnapshot,
         int quantity,
-        BigDecimal lineTotal
+        BigDecimal lineTotal,
+        String optionsSnapshot
 ) {
 }

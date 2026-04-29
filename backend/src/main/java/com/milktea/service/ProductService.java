@@ -1,12 +1,18 @@
 package com.milktea.service;
 
 import com.milktea.domain.Product;
+import com.milktea.domain.ProductOptionGroup;
+import com.milktea.domain.ProductOptionValue;
 import com.milktea.domain.ProductShelfStatus;
 import com.milktea.repository.ProductRepository;
 import com.milktea.security.AuthUser;
+import com.milktea.web.dto.AdminOptionGroupRequest;
+import com.milktea.web.dto.AdminOptionValueRequest;
 import com.milktea.web.dto.AdminProductRequest;
 import com.milktea.web.dto.PageResponse;
 import com.milktea.web.dto.ProductDetailDto;
+import com.milktea.web.dto.ProductOptionGroupDto;
+import com.milktea.web.dto.ProductOptionValueDto;
 import com.milktea.web.dto.ProductSummaryDto;
 import com.milktea.web.error.ApiException;
 import org.springframework.data.domain.Page;
@@ -14,6 +20,8 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
 
 @Service
 public class ProductService {
@@ -89,6 +97,25 @@ public class ProductService {
         p.setDescription(req.description() != null ? req.description() : "");
         p.setImageUrl(req.imageUrl() != null ? req.imageUrl() : "");
         p.setShelfStatus(req.shelfStatus());
+        replaceOptionGroups(p, req);
+    }
+
+    private void replaceOptionGroups(Product p, AdminProductRequest req) {
+        p.getOptionGroups().clear();
+        for (AdminOptionGroupRequest gr : req.optionGroups()) {
+            ProductOptionGroup g = new ProductOptionGroup();
+            g.setProduct(p);
+            g.setName(gr.name().trim());
+            g.setSortOrder(gr.sortOrder());
+            for (AdminOptionValueRequest vr : gr.values()) {
+                ProductOptionValue v = new ProductOptionValue();
+                v.setGroup(g);
+                v.setLabel(vr.label().trim());
+                v.setSortOrder(vr.sortOrder());
+                g.getValues().add(v);
+            }
+            p.getOptionGroups().add(g);
+        }
     }
 
     private ProductSummaryDto toSummary(Product p) {
@@ -105,8 +132,22 @@ public class ProductService {
                 p.getShelfStatus().name(),
                 p.isDeleted(),
                 p.getCreatedAt().toString(),
-                p.getUpdatedAt().toString()
+                p.getUpdatedAt().toString(),
+                mapOptionGroups(p)
         );
+    }
+
+    private List<ProductOptionGroupDto> mapOptionGroups(Product p) {
+        return p.getOptionGroups().stream()
+                .map(g -> new ProductOptionGroupDto(
+                        g.getId(),
+                        g.getName(),
+                        g.getSortOrder(),
+                        g.getValues().stream()
+                                .map(v -> new ProductOptionValueDto(v.getId(), v.getLabel(), v.getSortOrder()))
+                                .toList()
+                ))
+                .toList();
     }
 
     private int normalizePage(int page) {

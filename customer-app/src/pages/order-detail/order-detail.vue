@@ -9,8 +9,11 @@
     <view class="card">
       <text class="h">商品明细</text>
       <view v-for="it in order.items" :key="it.id" class="line">
-        <text>{{ it.productNameSnapshot }} × {{ it.quantity }}</text>
-        <text>¥{{ it.lineTotal }}</text>
+        <view class="line-main">
+          <text>{{ it.productNameSnapshot }} × {{ it.quantity }}</text>
+          <text>¥{{ it.lineTotal }}</text>
+        </view>
+        <text v-if="optionsLine(it.optionsSnapshot)" class="line-opts">{{ optionsLine(it.optionsSnapshot) }}</text>
       </view>
     </view>
     <button
@@ -39,6 +42,17 @@ const statusText = computed(() => {
   if (!order.value) return ''
   return order.value.status === 'PAID' ? '已支付' : '待支付'
 })
+
+function optionsLine(snapshot) {
+  if (!snapshot) return ''
+  try {
+    const arr = typeof snapshot === 'string' ? JSON.parse(snapshot) : snapshot
+    if (!Array.isArray(arr) || !arr.length) return ''
+    return arr.map((x) => `${x.groupName || ''}：${x.valueLabel || ''}`).join(' · ')
+  } catch {
+    return ''
+  }
+}
 
 onLoad((q) => {
   oid = Number(q.id)
@@ -105,11 +119,20 @@ async function pay() {
   margin-bottom: 16rpx;
 }
 .line {
+  margin-bottom: 16rpx;
+}
+.line-main {
   display: flex;
   justify-content: space-between;
   font-size: 26rpx;
   color: #555;
-  margin-bottom: 8rpx;
+}
+.line-opts {
+  display: block;
+  font-size: 24rpx;
+  color: #888;
+  margin-top: 6rpx;
+  line-height: 1.5;
 }
 .pay {
   margin-top: 32rpx;

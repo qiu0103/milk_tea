@@ -1,13 +1,19 @@
 package com.milktea.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.milktea.domain.OrderItem;
 import com.milktea.domain.OrderStatus;
 import com.milktea.domain.Product;
+import com.milktea.domain.ProductOptionGroup;
+import com.milktea.domain.ProductOptionValue;
 import com.milktea.domain.Role;
 import com.milktea.domain.ShopOrder;
+import com.milktea.repository.ProductOptionValueRepository;
 import com.milktea.repository.ShopOrderRepository;
 import com.milktea.security.AuthUser;
 import com.milktea.web.dto.CreateOrderRequest;
+import com.milktea.web.dto.OptionSnapshotEntry;
 import com.milktea.web.dto.OrderDetailDto;
 import com.milktea.web.dto.OrderItemDto;
 import com.milktea.web.dto.PageResponse;
@@ -21,6 +27,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -32,10 +42,19 @@ public class OrderService {
 
     private final ShopOrderRepository shopOrderRepository;
     private final ProductService productService;
+    private final ProductOptionValueRepository productOptionValueRepository;
+    private final ObjectMapper objectMapper;
 
-    public OrderService(ShopOrderRepository shopOrderRepository, ProductService productService) {
+    public OrderService(
+            ShopOrderRepository shopOrderRepository,
+            ProductService productService,
+            ProductOptionValueRepository productOptionValueRepository,
+            ObjectMapper objectMapper
+    ) {
         this.shopOrderRepository = shopOrderRepository;
         this.productService = productService;
+        this.productOptionValueRepository = productOptionValueRepository;
+        this.objectMapper = objectMapper;
     }
 
     @Transactional
@@ -60,6 +79,7 @@ public class OrderService {
         line.setUnitPriceSnapshot(p.getPrice());
         line.setQuantity(req.quantity());
         line.setLineTotal(lineTotal);
+        line.setOptionsSnapshot(buildOptionsSnapshot(p, req));
         order.addItem(line);
 
         shopOrderRepository.save(order);
@@ -121,6 +141,58 @@ public class OrderService {
         return "MT" + UUID.randomUUID().toString().replace("-", "").substring(0, 24).toUpperCase();
     }
 
+    private String buildOptionsSnapshot(Product p, CreateOrderRequest req) {
+        List<ProductOptionGroup> groups = p.getOptionGroups();
+        List<Long> submitted = req.selectedOptionValueIds();
+
+        if (groups.isEmpty()) {
+            if (!submitted.isEmpty()) {
+                throw ApiException.badRequest("该商品未配置规格选项");
+            }
+            return null;
+        }
+
+        if (submitted.size() != groups.size()) {
+            throw ApiException.badRequest("请为每个规格栏选择一项");
+        }
+
+        List<ProductOptionValue> resolved = productOptionValueRepository.findAllById(submitted);
+        if (resolved.size() != submitted.size()) {
+            throw ApiException.badRequest("包含无效的选项");
+        }
+
+        if (new HashSet<>(submitted).size() != submitted.size()) {
+            throw ApiException.badRequest("选项不能重复");
+        }
+
+        Map<Long, ProductOptionValue> byGroupId = new HashMap<>();
+        for (ProductOptionValue v : resolved) {
+            if (!v.getGroup().getProduct().getId().equals(p.getId())) {
+                throw ApiException.badRequest("选项不属于该商品");
+            }
+            Long gid = v.getGroup().getId();
+            if (byGroupId.put(gid, v) != null) {
+                throw ApiException.badRequest("同一规格栏只能选一项");
+            }
+        }
+
+        for (ProductOptionGroup g : groups) {
+            if (!byGroupId.containsKey(g.getId())) {
+                throw ApiException.badRequest("请为每个规格栏选择一项");
+            }
+        }
+
+        List<OptionSnapshotEntry> snapshot = groups.stream()
+                .map(g -> new OptionSnapshotEntry(g.getName(), byGroupId.get(g.getId()).getLabel()))
+                .toList();
+
+        try {
+            return objectMapper.writeValueAsString(snapshot);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("序列化规格快照失败", e);
+        }
+    }
+
     private OrderDetailDto toDetail(ShopOrder o) {
         var items = o.getItems().stream()
                 .map(this::toItemDto)
@@ -146,7 +218,8 @@ public class OrderService {
                 i.getProductNameSnapshot(),
                 i.getUnitPriceSnapshot(),
                 i.getQuantity(),
-                i.getLineTotal()
+                i.getLineTotal(),
+                i.getOptionsSnapshot()
         );
     }
 

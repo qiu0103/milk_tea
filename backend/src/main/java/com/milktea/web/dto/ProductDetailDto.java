@@ -1,6 +1,7 @@
 package com.milktea.web.dto;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 public record ProductDetailDto(
         Long id,
@@ -11,6 +12,7 @@ public record ProductDetailDto(
         String shelfStatus,
         boolean deleted,
         String createdAt,
-        String updatedAt
+        String updatedAt,
+        List<ProductOptionGroupDto> optionGroups
 ) {
 }

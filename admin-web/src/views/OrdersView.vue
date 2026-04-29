@@ -32,7 +32,8 @@
         <p v-if="detail.paidAt"><b>支付时间</b> {{ detail.paidAt }}</p>
         <el-divider />
         <div v-for="it in detail.items" :key="it.id" class="line">
-          {{ it.productNameSnapshot }} × {{ it.quantity }} ＝ ¥{{ it.lineTotal }}
+          <div>{{ it.productNameSnapshot }} × {{ it.quantity }} ＝ ¥{{ it.lineTotal }}</div>
+          <div v-if="optionLine(it.optionsSnapshot)" class="line-sub">{{ optionLine(it.optionsSnapshot) }}</div>
         </div>
       </template>
     </el-drawer>
@@ -67,6 +68,17 @@ async function load() {
   }
 }
 
+function optionLine(snapshot) {
+  if (!snapshot) return ''
+  try {
+    const arr = typeof snapshot === 'string' ? JSON.parse(snapshot) : snapshot
+    if (!Array.isArray(arr) || !arr.length) return ''
+    return arr.map((x) => `${x.groupName || ''}：${x.valueLabel || ''}`).join(' · ')
+  } catch {
+    return ''
+  }
+}
+
 async function onRowClick(row) {
   try {
     const { data } = await api.get(`/admin/orders/${row.id}`)
@@ -87,5 +99,10 @@ onMounted(load)
 }
 .line {
   margin-bottom: 8px;
+}
+.line-sub {
+  font-size: 12px;
+  color: #909399;
+  margin-top: 4px;
 }
 </style>
