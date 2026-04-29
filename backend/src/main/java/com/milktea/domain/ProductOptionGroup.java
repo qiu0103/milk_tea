@@ -16,6 +16,7 @@ import jakarta.persistence.Table;
 import java.util.ArrayList;
 import java.util.List;
 
+/** 商品规格栏（如「甜度」「冰量」），其下有多条可选标签 {@link ProductOptionValue}。 */
 @Entity
 @Table(name = "product_option_groups")
 public class ProductOptionGroup {

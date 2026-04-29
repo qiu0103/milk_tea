@@ -49,6 +49,7 @@ onLoad((q) => {
   load()
 })
 
+/** 单规格栏内选中某一选项（groupId → valueId）。 */
 function onPick(groupId, valueId) {
   selectedByGroup.value = { ...selectedByGroup.value, [groupId]: valueId }
 }

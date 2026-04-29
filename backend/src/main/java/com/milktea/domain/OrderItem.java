@@ -39,6 +39,7 @@ public class OrderItem {
     @Column(name = "line_total", nullable = false, precision = 10, scale = 2)
     private BigDecimal lineTotal;
 
+    /** 下单时选择的规格快照，JSON 数组，元素结构见 {@link com.milktea.web.dto.OptionSnapshotEntry}；无规格商品为 null。 */
     @Column(name = "options_snapshot", columnDefinition = "TEXT")
     private String optionsSnapshot;
 

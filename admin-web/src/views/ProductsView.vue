@@ -129,6 +129,7 @@ const form = ref({
 })
 let editId = null
 
+/** 将接口返回的 optionGroups 规整为表单可用的结构，并补齐默认 sortOrder。 */
 function normalizeOptionGroups(raw) {
   const list = raw && raw.length ? raw : []
   return list.map((g, gi) => ({
@@ -193,6 +194,7 @@ async function uploadImageFiles(files) {
   }
 }
 
+/** 新增一行规格栏（含一个空选项），默认排序递增。 */
 function addOptionGroup() {
   const n = form.value.optionGroups.length
   form.value.optionGroups.push({
@@ -202,16 +204,19 @@ function addOptionGroup() {
   })
 }
 
+/** 按索引删除一整栏规格。 */
 function removeOptionGroup(gi) {
   form.value.optionGroups.splice(gi, 1)
 }
 
+/** 在某一栏下追加一个空选项。 */
 function addOptionValue(gi) {
   const grp = form.value.optionGroups[gi]
   const vn = grp.values.length
   grp.values.push({ label: '', sortOrder: vn * 10 })
 }
 
+/** 删除某一栏下的某个选项。 */
 function removeOptionValue(gi, vi) {
   form.value.optionGroups[gi].values.splice(vi, 1)
 }
@@ -263,6 +268,7 @@ function resetForm() {
   }
 }
 
+/** 提交前过滤空栏名与空选项文案，生成与后端 AdminOptionGroupRequest 一致的结构。 */
 function buildOptionGroupsPayload() {
   return form.value.optionGroups
     .map((g) => {

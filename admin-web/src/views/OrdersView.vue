@@ -68,6 +68,7 @@ async function load() {
   }
 }
 
+/** 解析订单行 optionsSnapshot JSON，格式化为「栏名：选项 · …」展示文案。 */
 function optionLine(snapshot) {
   if (!snapshot) return ''
   try {

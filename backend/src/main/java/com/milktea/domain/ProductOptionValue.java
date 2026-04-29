@@ -10,6 +10,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
+/** 规格栏下的单个选项标签（展示名）；下单传选项值 ID，服务端校验并写入订单快照文案。 */
 @Entity
 @Table(name = "product_option_values")
 public class ProductOptionValue {

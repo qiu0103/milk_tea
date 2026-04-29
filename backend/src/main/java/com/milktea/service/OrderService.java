@@ -141,6 +141,10 @@ public class OrderService {
         return "MT" + UUID.randomUUID().toString().replace("-", "").substring(0, 24).toUpperCase();
     }
 
+    /**
+     * 校验顾客提交的选项 ID：无规格栏则不得提交选项；有规格栏则每组恰好一项且均属该商品。
+     * 返回订单行快照 JSON（{@link com.milktea.web.dto.OptionSnapshotEntry} 数组），无规格时返回 {@code null}。
+     */
     private String buildOptionsSnapshot(Product p, CreateOrderRequest req) {
         List<ProductOptionGroup> groups = p.getOptionGroups();
         List<Long> submitted = req.selectedOptionValueIds();

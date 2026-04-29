@@ -100,6 +100,9 @@ public class ProductService {
         replaceOptionGroups(p, req);
     }
 
+    /**
+     * 用请求中的规格栏与选项整表替换商品原有配置（先清空再插入，依赖 orphanRemoval 删除旧数据）。
+     */
     private void replaceOptionGroups(Product p, AdminProductRequest req) {
         p.getOptionGroups().clear();
         for (AdminOptionGroupRequest gr : req.optionGroups()) {
@@ -137,6 +140,9 @@ public class ProductService {
         );
     }
 
+    /**
+     * 将持久化的规格栏、选项转为接口返回结构（顺序已由实体 {@code @OrderBy} 保证）。
+     */
     private List<ProductOptionGroupDto> mapOptionGroups(Product p) {
         return p.getOptionGroups().stream()
                 .map(g -> new ProductOptionGroupDto(
