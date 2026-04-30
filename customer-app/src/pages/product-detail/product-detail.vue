@@ -39,6 +39,8 @@ const selectedByGroup = ref({})
 const defaultImg =
   'https://images.unsplash.com/photo-1544787219-7f560ccb21c3?w=800&h=600&fit=crop'
 let pid = 0
+/** 防止连点在 buying 仍为 false 时重复 POST /orders */
+let buySubmitLock = false
 
 onLoad((q) => {
   pid = Number(q.id)
@@ -64,6 +66,7 @@ async function load() {
 }
 
 async function buy() {
+  if (buySubmitLock || buying.value) return
   const groups = (product.value && product.value.optionGroups) || []
   const ids = groups.map((g) => selectedByGroup.value[g.id])
   if (groups.length && ids.some((id) => id == null)) {
@@ -71,6 +74,7 @@ async function buy() {
     return
   }
 
+  buySubmitLock = true
   buying.value = true
   try {
     const payload = {
@@ -87,6 +91,7 @@ async function buy() {
   } catch (e) {
     uni.showToast({ title: e.message || '下单失败', icon: 'none' })
   } finally {
+    buySubmitLock = false
     buying.value = false
   }
 }

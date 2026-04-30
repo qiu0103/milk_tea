@@ -54,16 +54,19 @@ function optionsLine(snapshot) {
   }
 }
 
-onLoad((q) => {
-  oid = Number(q.id)
-})
-
-onShow(async () => {
+onLoad(async (q) => {
+  oid = Number(q.id || 0)
   if (!uni.getStorageSync('mt_token')) {
     uni.reLaunch({ url: '/pages/login/login' })
     return
   }
   await load()
+})
+
+onShow(() => {
+  if (!uni.getStorageSync('mt_token')) {
+    uni.reLaunch({ url: '/pages/login/login' })
+  }
 })
 
 async function load() {
