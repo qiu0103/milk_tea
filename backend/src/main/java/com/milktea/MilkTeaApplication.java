@@ -1,12 +1,15 @@
 package com.milktea;
 
+import com.milktea.config.OrderProperties;
 import com.milktea.config.UploadProperties;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 @SpringBootApplication
-@EnableConfigurationProperties(UploadProperties.class)
+@EnableScheduling
+@EnableConfigurationProperties({UploadProperties.class, OrderProperties.class})
 public class MilkTeaApplication {
 
     public static void main(String[] args) {

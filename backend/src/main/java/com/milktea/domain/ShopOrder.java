@@ -32,7 +32,7 @@ public class ShopOrder {
     private Long userId;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 32)
+    @Column(nullable = false, length = 32, columnDefinition = "VARCHAR(32)")
     private OrderStatus status = OrderStatus.PENDING_PAYMENT;
 
     @Column(name = "total_amount", nullable = false, precision = 10, scale = 2)

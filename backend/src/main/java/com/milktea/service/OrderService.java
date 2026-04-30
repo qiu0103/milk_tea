@@ -27,6 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -36,6 +38,11 @@ import java.util.UUID;
 @Service
 @Transactional(readOnly = true)
 public class OrderService {
+
+    /** 与数据源 {@code serverTimezone} 一致，用于向用户展示订单时间。 */
+    private static final ZoneId DISPLAY_ZONE = ZoneId.of("Asia/Shanghai");
+    private static final DateTimeFormatter DISPLAY_TIME =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS").withZone(DISPLAY_ZONE);
 
     private static final int DEFAULT_PAGE_SIZE = 10;
     private static final int MAX_PAGE_SIZE = 100;
@@ -137,6 +144,24 @@ public class OrderService {
         return new PayResultDto(order.getId(), order.getOrderNo(), order.getStatus().name(), false);
     }
 
+    /**
+     * 将创建时间早于 {@code createdBefore} 的待支付订单置为已取消（供定时任务调用）。
+     */
+    @Transactional
+    public void cancelPendingPaymentOrdersCreatedBefore(Instant createdBefore) {
+        List<ShopOrder> stale = shopOrderRepository.findAllByStatusAndCreatedAtBefore(
+                OrderStatus.PENDING_PAYMENT, createdBefore);
+        if (stale.isEmpty()) {
+            return;
+        }
+        Instant now = Instant.now();
+        for (ShopOrder order : stale) {
+            order.setStatus(OrderStatus.CANCELLED);
+            order.setUpdatedAt(now);
+        }
+        shopOrderRepository.saveAll(stale);
+    }
+
     private String generateOrderNo() {
         return "MT" + UUID.randomUUID().toString().replace("-", "").substring(0, 24).toUpperCase();
     }
@@ -201,18 +226,22 @@ public class OrderService {
         var items = o.getItems().stream()
                 .map(this::toItemDto)
                 .toList();
-        String paidAt = o.getPaidAt() != null ? o.getPaidAt().toString() : null;
+        String paidAt = o.getPaidAt() != null ? formatInstant(o.getPaidAt()) : null;
         return new OrderDetailDto(
                 o.getId(),
                 o.getOrderNo(),
                 o.getUserId(),
                 o.getStatus().name(),
                 o.getTotalAmount(),
-                o.getCreatedAt().toString(),
-                o.getUpdatedAt().toString(),
+                formatInstant(o.getCreatedAt()),
+                formatInstant(o.getUpdatedAt()),
                 paidAt,
                 items
         );
+    }
+
+    private static String formatInstant(Instant i) {
+        return DISPLAY_TIME.format(i);
     }
 
     private OrderItemDto toItemDto(OrderItem i) {

@@ -25,7 +25,8 @@
     >
       确认支付（模拟）
     </button>
-    <view v-else class="done">支付完成</view>
+    <view v-else-if="order.status === 'PAID'" class="done">支付完成</view>
+    <view v-else-if="order.status === 'CANCELLED'" class="cancelled">订单已取消</view>
   </view>
 </template>
 
@@ -40,7 +41,10 @@ let oid = 0
 
 const statusText = computed(() => {
   if (!order.value) return ''
-  return order.value.status === 'PAID' ? '已支付' : '待支付'
+  const s = order.value.status
+  if (s === 'PAID') return '已支付'
+  if (s === 'CANCELLED') return '已取消'
+  return '待支付'
 })
 
 function optionsLine(snapshot) {
@@ -145,6 +149,12 @@ async function pay() {
   text-align: center;
   margin-top: 32rpx;
   color: #52c41a;
+  font-size: 30rpx;
+}
+.cancelled {
+  text-align: center;
+  margin-top: 32rpx;
+  color: #8c8c8c;
   font-size: 30rpx;
 }
 </style>

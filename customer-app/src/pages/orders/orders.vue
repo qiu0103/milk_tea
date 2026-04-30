@@ -3,7 +3,7 @@
     <view v-for="o in list" :key="o.id" class="card" @click="open(o.id)">
       <view class="row">
         <text class="no">{{ o.orderNo }}</text>
-        <text :class="['tag', o.status === 'PAID' ? 'ok' : '']">{{ o.status === 'PAID' ? '已支付' : '待支付' }}</text>
+        <text :class="['tag', statusTagClass(o.status)]">{{ orderStatusText(o.status) }}</text>
       </view>
       <text class="amt">¥{{ o.totalAmount }}</text>
       <text class="time">{{ o.createdAt }}</text>
@@ -41,6 +41,18 @@ onShow(async () => {
 function open(id) {
   uni.navigateTo({ url: '/pages/order-detail/order-detail?id=' + id })
 }
+
+function orderStatusText(s) {
+  if (s === 'PAID') return '已支付'
+  if (s === 'CANCELLED') return '已取消'
+  return '待支付'
+}
+
+function statusTagClass(s) {
+  if (s === 'PAID') return 'ok'
+  if (s === 'CANCELLED') return 'off'
+  return ''
+}
 </script>
 
 <style scoped>
@@ -76,6 +88,10 @@ function open(id) {
 .tag.ok {
   color: #52c41a;
   background: #f6ffed;
+}
+.tag.off {
+  color: #8c8c8c;
+  background: #f5f5f5;
 }
 .amt {
   font-size: 32rpx;

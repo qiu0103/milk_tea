@@ -14,10 +14,16 @@ spring:
     hibernate:
       ddl-auto: update
     show-sql: false
+    defer-datasource-initialization: true
     properties:
       hibernate:
         format_sql: true
         dialect: org.hibernate.dialect.MySQLDialect
+  sql:
+    init:
+      mode: always
+      continue-on-error: true
+      schema-locations: classpath:db/migrate-order-status-to-varchar.sql
 
 server:
   port: 8080
@@ -25,6 +31,11 @@ server:
     context-path: /
 
 milktea:
+  order:
+    # ISO-8601 时长：待支付超过此时长自动取消（默认 15 分钟）
+    pending-payment-timeout: PT15M
+    # 扫描间隔（毫秒），默认每分钟
+    cancel-task-interval-ms: 60000
   upload:
     # 可通过环境变量 MILKTEA_UPLOAD_DIR 覆盖（建议使用绝对路径以便运维备份）
     dir: ${MILKTEA_UPLOAD_DIR:./data/uploads}

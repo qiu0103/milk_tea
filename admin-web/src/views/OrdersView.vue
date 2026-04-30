@@ -5,8 +5,8 @@
       <el-table-column prop="userId" label="用户ID" width="100" />
       <el-table-column prop="status" label="状态" width="120">
         <template #default="{ row }">
-          <el-tag :type="row.status === 'PAID' ? 'success' : 'warning'">
-            {{ row.status === 'PAID' ? '已支付' : '待支付' }}
+          <el-tag :type="adminStatusTagType(row.status)">
+            {{ adminStatusLabel(row.status) }}
           </el-tag>
         </template>
       </el-table-column>
@@ -26,7 +26,7 @@
     <el-drawer v-model="drawer" title="订单详情" size="400px">
       <template v-if="detail">
         <p><b>订单号</b> {{ detail.orderNo }}</p>
-        <p><b>状态</b> {{ detail.status }}</p>
+        <p><b>状态</b> {{ adminStatusLabel(detail.status) }}</p>
         <p><b>应付</b> {{ detail.totalAmount }}</p>
         <p><b>创建</b> {{ detail.createdAt }}</p>
         <p v-if="detail.paidAt"><b>支付时间</b> {{ detail.paidAt }}</p>
@@ -66,6 +66,18 @@ async function load() {
   } finally {
     loading.value = false
   }
+}
+
+function adminStatusLabel(status) {
+  if (status === 'PAID') return '已支付'
+  if (status === 'CANCELLED') return '已取消'
+  return '待支付'
+}
+
+function adminStatusTagType(status) {
+  if (status === 'PAID') return 'success'
+  if (status === 'CANCELLED') return 'info'
+  return 'warning'
 }
 
 /** 解析订单行 optionsSnapshot JSON，格式化为「栏名：选项 · …」展示文案。 */
