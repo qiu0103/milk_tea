@@ -41,6 +41,7 @@ milktea:
     dir: ${MILKTEA_UPLOAD_DIR:./data/uploads}
   jwt:
     secret: ${MILKTEA_JWT_SECRET:change-this-secret-to-at-least-256-bits-for-production-use-openssl-rand}
+#    secret: GOsbDOqr0fpQ3t3oVmsMVnBWQ5FUqzv41Kc8RBb61000geRrvfEsDlJmNCqwbcI0
     expiration-ms: 86400000
 
 springdoc:
