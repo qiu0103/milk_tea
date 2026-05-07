@@ -69,9 +69,6 @@ public class OrderService {
         if (user.role() != Role.CUSTOMER) {
             throw ApiException.forbidden("仅顾客可下单");
         }
-        if (req.quantity() != 1) {
-            throw ApiException.badRequest("当前仅支持数量为 1");
-        }
         Product p = productService.getSellableProductOrThrow(req.productId());
         ShopOrder order = new ShopOrder();
         order.setOrderNo(generateOrderNo());

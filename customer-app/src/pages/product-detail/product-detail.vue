@@ -22,6 +22,15 @@
         </view>
       </view>
 
+      <view class="qty-row">
+        <text class="qty-label">购买数量</text>
+        <view class="qty-stepper">
+          <view :class="['qty-btn', quantity <= 1 ? 'qty-btn-off' : '']" @click="decQty">−</view>
+          <text class="qty-num">{{ quantity }}</text>
+          <view :class="['qty-btn', quantity >= MAX_QTY ? 'qty-btn-off' : '']" @click="incQty">+</view>
+        </view>
+      </view>
+
       <button type="primary" class="buy" :loading="buying" @click="buy">立即购买</button>
     </view>
   </view>
@@ -35,6 +44,8 @@ import { resolveMediaUrl } from '../../utils/media'
 
 const product = ref(null)
 const buying = ref(false)
+const quantity = ref(1)
+const MAX_QTY = 99
 const selectedByGroup = ref({})
 const defaultImg =
   'https://images.unsplash.com/photo-1544787219-7f560ccb21c3?w=800&h=600&fit=crop'
@@ -56,10 +67,19 @@ function onPick(groupId, valueId) {
   selectedByGroup.value = { ...selectedByGroup.value, [groupId]: valueId }
 }
 
+function decQty() {
+  if (quantity.value > 1) quantity.value--
+}
+
+function incQty() {
+  if (quantity.value < MAX_QTY) quantity.value++
+}
+
 async function load() {
   try {
     product.value = await request({ url: '/products/' + pid })
     selectedByGroup.value = {}
+    quantity.value = 1
   } catch (e) {
     uni.showToast({ title: e.message || '加载失败', icon: 'none' })
   }
@@ -79,7 +99,7 @@ async function buy() {
   try {
     const payload = {
       productId: pid,
-      quantity: 1,
+      quantity: quantity.value,
       selectedOptionValueIds: groups.length ? ids : []
     }
     const order = await request({
@@ -162,6 +182,45 @@ async function buy() {
   border-color: #c97a3c;
   background: #fff8f0;
   font-weight: 600;
+}
+.qty-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 32rpx;
+}
+.qty-label {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #333;
+}
+.qty-stepper {
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+}
+.qty-btn {
+  width: 64rpx;
+  height: 64rpx;
+  line-height: 60rpx;
+  text-align: center;
+  font-size: 36rpx;
+  font-weight: 600;
+  color: #c97a3c;
+  border: 2rpx solid #c97a3c;
+  border-radius: 12rpx;
+  background: #fff;
+}
+.qty-btn-off {
+  color: #ccc;
+  border-color: #e8e8e8;
+  background: #fafafa;
+}
+.qty-num {
+  font-size: 32rpx;
+  font-weight: 600;
+  min-width: 48rpx;
+  text-align: center;
 }
 .buy {
   border-radius: 999rpx;
