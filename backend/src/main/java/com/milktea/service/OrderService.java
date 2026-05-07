@@ -1,7 +1,10 @@
 package com.milktea.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.milktea.domain.CartItem;
+import com.milktea.domain.CartItemStatus;
 import com.milktea.domain.OrderItem;
 import com.milktea.domain.OrderStatus;
 import com.milktea.domain.Product;
@@ -9,9 +12,11 @@ import com.milktea.domain.ProductOptionGroup;
 import com.milktea.domain.ProductOptionValue;
 import com.milktea.domain.Role;
 import com.milktea.domain.ShopOrder;
+import com.milktea.repository.CartItemRepository;
 import com.milktea.repository.ProductOptionValueRepository;
 import com.milktea.repository.ShopOrderRepository;
 import com.milktea.security.AuthUser;
+import com.milktea.web.dto.CreateOrderLineRequest;
 import com.milktea.web.dto.CreateOrderRequest;
 import com.milktea.web.dto.OptionSnapshotEntry;
 import com.milktea.web.dto.OrderDetailDto;
@@ -29,11 +34,15 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 @Transactional(readOnly = true)
@@ -48,17 +57,20 @@ public class OrderService {
     private static final int MAX_PAGE_SIZE = 100;
 
     private final ShopOrderRepository shopOrderRepository;
+    private final CartItemRepository cartItemRepository;
     private final ProductService productService;
     private final ProductOptionValueRepository productOptionValueRepository;
     private final ObjectMapper objectMapper;
 
     public OrderService(
             ShopOrderRepository shopOrderRepository,
+            CartItemRepository cartItemRepository,
             ProductService productService,
             ProductOptionValueRepository productOptionValueRepository,
             ObjectMapper objectMapper
     ) {
         this.shopOrderRepository = shopOrderRepository;
+        this.cartItemRepository = cartItemRepository;
         this.productService = productService;
         this.productOptionValueRepository = productOptionValueRepository;
         this.objectMapper = objectMapper;
@@ -69,25 +81,112 @@ public class OrderService {
         if (user.role() != Role.CUSTOMER) {
             throw ApiException.forbidden("仅顾客可下单");
         }
-        Product p = productService.getSellableProductOrThrow(req.productId());
         ShopOrder order = new ShopOrder();
         order.setOrderNo(generateOrderNo());
         order.setUserId(user.id());
         order.setStatus(OrderStatus.PENDING_PAYMENT);
-        BigDecimal lineTotal = p.getPrice().multiply(BigDecimal.valueOf(req.quantity()));
-        order.setTotalAmount(lineTotal);
 
-        OrderItem line = new OrderItem();
-        line.setProductId(p.getId());
-        line.setProductNameSnapshot(p.getName());
-        line.setUnitPriceSnapshot(p.getPrice());
-        line.setQuantity(req.quantity());
-        line.setLineTotal(lineTotal);
-        line.setOptionsSnapshot(buildOptionsSnapshot(p, req));
-        order.addItem(line);
+        BigDecimal total = BigDecimal.ZERO;
+        for (CreateOrderLineRequest lineReq : req.lines()) {
+            Product p = productService.getSellableProductOrThrow(lineReq.productId());
+            BigDecimal lineTotal = p.getPrice().multiply(BigDecimal.valueOf(lineReq.quantity()));
+            total = total.add(lineTotal);
+
+            OrderItem line = new OrderItem();
+            line.setProductId(p.getId());
+            line.setProductNameSnapshot(p.getName());
+            line.setUnitPriceSnapshot(p.getPrice());
+            line.setQuantity(lineReq.quantity());
+            line.setLineTotal(lineTotal);
+            line.setOptionsSnapshot(buildOptionsSnapshot(p, lineReq));
+            order.addItem(line);
+        }
+        order.setTotalAmount(total);
 
         shopOrderRepository.save(order);
         return toDetail(order);
+    }
+
+    /**
+     * 使用当前购物车可见明细生成订单。若行仍关联未支付订单，会先取消该订单并解除关联，再下单。
+     */
+    @Transactional
+    public OrderDetailDto createOrderFromCart(AuthUser user) {
+        if (user.role() != Role.CUSTOMER) {
+            throw ApiException.forbidden("仅顾客可下单");
+        }
+        List<CartItem> rows = cartItemRepository.findByUserIdAndStatusInOrderByIdAsc(
+                user.id(), EnumSet.of(CartItemStatus.IN_CART, CartItemStatus.PENDING_PAYMENT));
+        if (rows.isEmpty()) {
+            throw ApiException.badRequest("购物车为空");
+        }
+
+        Set<Long> pendingOrderIds = rows.stream()
+                .map(CartItem::getOrder)
+                .filter(Objects::nonNull)
+                .map(ShopOrder::getId)
+                .collect(Collectors.toSet());
+
+        Instant now = Instant.now();
+        for (Long oid : pendingOrderIds) {
+            ShopOrder o = shopOrderRepository.findByIdAndUserId(oid, user.id())
+                    .orElseThrow(() -> ApiException.forbidden("不可操作他人订单"));
+            if (o.getStatus() != OrderStatus.PENDING_PAYMENT) {
+                throw ApiException.conflict("购物车数据已过期，请刷新后重试");
+            }
+            revertCartItemsForCancelledOrder(oid);
+            o.setStatus(OrderStatus.CANCELLED);
+            o.setUpdatedAt(now);
+            shopOrderRepository.save(o);
+        }
+
+        rows = cartItemRepository.findByUserIdAndStatusInOrderByIdAsc(
+                        user.id(), EnumSet.of(CartItemStatus.IN_CART, CartItemStatus.PENDING_PAYMENT))
+                .stream()
+                .filter(c -> c.getOrder() == null)
+                .toList();
+        if (rows.isEmpty()) {
+            throw ApiException.badRequest("购物车为空");
+        }
+
+        ShopOrder order = new ShopOrder();
+        order.setOrderNo(generateOrderNo());
+        order.setUserId(user.id());
+        order.setStatus(OrderStatus.PENDING_PAYMENT);
+
+        BigDecimal total = BigDecimal.ZERO;
+        for (CartItem row : rows) {
+            List<Long> optIds = parseCartOptionIds(row.getSelectedOptionValueIdsJson());
+            CreateOrderLineRequest lineReq = new CreateOrderLineRequest(row.getProductId(), row.getQuantity(), optIds);
+            Product p = productService.getSellableProductOrThrow(lineReq.productId());
+            BigDecimal lineTotal = p.getPrice().multiply(BigDecimal.valueOf(lineReq.quantity()));
+            total = total.add(lineTotal);
+
+            OrderItem line = new OrderItem();
+            line.setProductId(p.getId());
+            line.setProductNameSnapshot(p.getName());
+            line.setUnitPriceSnapshot(p.getPrice());
+            line.setQuantity(lineReq.quantity());
+            line.setLineTotal(lineTotal);
+            line.setOptionsSnapshot(buildOptionsSnapshot(p, lineReq));
+            order.addItem(line);
+        }
+        order.setTotalAmount(total);
+        shopOrderRepository.save(order);
+
+        Instant attachTime = Instant.now();
+        for (CartItem row : rows) {
+            row.setOrder(order);
+            row.setUpdatedAt(attachTime);
+        }
+        cartItemRepository.saveAll(rows);
+
+        return toDetail(order);
+    }
+
+    /** 校验可售商品规格并生成快照 JSON（无规格为 {@code null}），供购物车写入展示文案与后端校验共用。 */
+    public String validateOptionsAndSnapshotForProduct(Product p, List<Long> selectedOptionValueIds) {
+        return buildOptionsSnapshot(p, new CreateOrderLineRequest(p.getId(), 1, selectedOptionValueIds));
     }
 
     public PageResponse<OrderDetailDto> listMyOrders(AuthUser user, int page, int size) {
@@ -138,6 +237,7 @@ public class OrderService {
         order.setPaidAt(now);
         order.setUpdatedAt(now);
         shopOrderRepository.save(order);
+        markCartItemsPaidForOrder(order.getId());
         return new PayResultDto(order.getId(), order.getOrderNo(), order.getStatus().name(), false);
     }
 
@@ -153,10 +253,55 @@ public class OrderService {
         }
         Instant now = Instant.now();
         for (ShopOrder order : stale) {
+            revertCartItemsForCancelledOrder(order.getId());
             order.setStatus(OrderStatus.CANCELLED);
             order.setUpdatedAt(now);
         }
         shopOrderRepository.saveAll(stale);
+    }
+
+    private List<Long> parseCartOptionIds(String json) {
+        try {
+            if (json == null || json.isBlank()) {
+                return List.of();
+            }
+            return objectMapper.readValue(json, new TypeReference<List<Long>>() {});
+        } catch (JsonProcessingException e) {
+            throw ApiException.badRequest("购物车选项数据无效");
+        }
+    }
+
+    private void markCartItemsPaidForOrder(Long orderId) {
+        List<CartItem> items = cartItemRepository.findByOrderId(orderId);
+        if (items.isEmpty()) {
+            return;
+        }
+        Instant now = Instant.now();
+        for (CartItem c : items) {
+            if (c.getStatus() == CartItemStatus.PAID) {
+                continue;
+            }
+            c.setStatus(CartItemStatus.PAID);
+            c.setUpdatedAt(now);
+        }
+        cartItemRepository.saveAll(items);
+    }
+
+    private void revertCartItemsForCancelledOrder(Long orderId) {
+        List<CartItem> items = cartItemRepository.findByOrderId(orderId);
+        if (items.isEmpty()) {
+            return;
+        }
+        Instant now = Instant.now();
+        for (CartItem c : items) {
+            if (c.getStatus() == CartItemStatus.PAID) {
+                continue;
+            }
+            c.setStatus(CartItemStatus.IN_CART);
+            c.setOrder(null);
+            c.setUpdatedAt(now);
+        }
+        cartItemRepository.saveAll(items);
     }
 
     private String generateOrderNo() {
@@ -167,9 +312,9 @@ public class OrderService {
      * 校验顾客提交的选项 ID：无规格栏则不得提交选项；有规格栏则每组恰好一项且均属该商品。
      * 返回订单行快照 JSON（{@link com.milktea.web.dto.OptionSnapshotEntry} 数组），无规格时返回 {@code null}。
      */
-    private String buildOptionsSnapshot(Product p, CreateOrderRequest req) {
+    private String buildOptionsSnapshot(Product p, CreateOrderLineRequest lineReq) {
         List<ProductOptionGroup> groups = p.getOptionGroups();
-        List<Long> submitted = req.selectedOptionValueIds();
+        List<Long> submitted = lineReq.selectedOptionValueIds();
 
         if (groups.isEmpty()) {
             if (!submitted.isEmpty()) {

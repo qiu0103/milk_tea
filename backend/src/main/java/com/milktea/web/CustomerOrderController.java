@@ -39,6 +39,13 @@ public class CustomerOrderController {
         return orderService.createOrder(user, req);
     }
 
+    /** 使用服务端购物车明细下单；若行仍挂在旧待支付订单上，会先自动取消旧单再生成新单。 */
+    @PostMapping("/from-cart")
+    @ResponseStatus(HttpStatus.CREATED)
+    public OrderDetailDto createFromCart(@AuthenticationPrincipal AuthUser user) {
+        return orderService.createOrderFromCart(user);
+    }
+
     @GetMapping
     public PageResponse<OrderDetailDto> list(
             @AuthenticationPrincipal AuthUser user,

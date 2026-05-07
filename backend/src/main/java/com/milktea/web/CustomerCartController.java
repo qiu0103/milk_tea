@@ -1,0 +1,63 @@
+package com.milktea.web;
+
+import com.milktea.security.AuthUser;
+import com.milktea.service.CartService;
+import com.milktea.web.dto.AddCartItemRequest;
+import com.milktea.web.dto.CartLineDto;
+import com.milktea.web.dto.UpdateCartItemQtyRequest;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/cart")
+@PreAuthorize("hasRole('CUSTOMER')")
+public class CustomerCartController {
+
+    private final CartService cartService;
+
+    public CustomerCartController(CartService cartService) {
+        this.cartService = cartService;
+    }
+
+    @GetMapping
+    public List<CartLineDto> list(@AuthenticationPrincipal AuthUser user) {
+        return cartService.listInCart(user);
+    }
+
+    @PostMapping("/items")
+    @ResponseStatus(HttpStatus.CREATED)
+    public CartLineDto add(
+            @AuthenticationPrincipal AuthUser user,
+            @Valid @RequestBody AddCartItemRequest req
+    ) {
+        return cartService.addItem(user, req);
+    }
+
+    @PatchMapping("/items/{id}")
+    public CartLineDto updateQty(
+            @AuthenticationPrincipal AuthUser user,
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateCartItemQtyRequest req
+    ) {
+        return cartService.updateQuantity(user, id, req);
+    }
+
+    @DeleteMapping("/items/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void remove(@AuthenticationPrincipal AuthUser user, @PathVariable Long id) {
+        cartService.remove(user, id);
+    }
+}

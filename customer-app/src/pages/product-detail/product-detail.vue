@@ -31,7 +31,10 @@
         </view>
       </view>
 
-      <button type="primary" class="buy" :loading="buying" @click="buy">立即购买</button>
+      <view class="actions">
+        <button class="cart-btn" :disabled="adding" @click="addCart">加入购物车</button>
+        <button type="primary" class="buy" :loading="buying" @click="buy">立即购买</button>
+      </view>
     </view>
   </view>
 </template>
@@ -41,9 +44,11 @@ import { ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { request } from '../../utils/request'
 import { resolveMediaUrl } from '../../utils/media'
+import { addCartItem } from '../../utils/cart'
 
 const product = ref(null)
 const buying = ref(false)
+const adding = ref(false)
 const quantity = ref(1)
 const MAX_QTY = 99
 const selectedByGroup = ref({})
@@ -52,6 +57,7 @@ const defaultImg =
 let pid = 0
 /** 防止连点在 buying 仍为 false 时重复 POST /orders */
 let buySubmitLock = false
+let addCartLock = false
 
 onLoad((q) => {
   pid = Number(q.id)
@@ -85,22 +91,61 @@ async function load() {
   }
 }
 
-async function buy() {
-  if (buySubmitLock || buying.value) return
+function collectOptionPayload() {
   const groups = (product.value && product.value.optionGroups) || []
   const ids = groups.map((g) => selectedByGroup.value[g.id])
   if (groups.length && ids.some((id) => id == null)) {
+    return null
+  }
+  return { groups, ids }
+}
+
+async function addCart() {
+  if (addCartLock || adding.value) return
+  const ok = collectOptionPayload()
+  if (!ok) {
     uni.showToast({ title: '请选择全部规格', icon: 'none' })
     return
   }
+  const { groups, ids } = ok
+  addCartLock = true
+  adding.value = true
+  try {
+    await addCartItem({
+      productId: pid,
+      quantity: quantity.value,
+      selectedOptionValueIds: groups.length ? ids : [],
+    })
+    uni.showToast({ title: '已加入购物车', icon: 'success' })
+    uni.reLaunch({ url: '/pages/index/index' })
+  } catch (e) {
+    uni.showToast({ title: e.message || '加入购物车失败', icon: 'none' })
+  } finally {
+    addCartLock = false
+    adding.value = false
+  }
+}
+
+async function buy() {
+  if (buySubmitLock || buying.value) return
+  const ok = collectOptionPayload()
+  if (!ok) {
+    uni.showToast({ title: '请选择全部规格', icon: 'none' })
+    return
+  }
+  const { groups, ids } = ok
 
   buySubmitLock = true
   buying.value = true
   try {
     const payload = {
-      productId: pid,
-      quantity: quantity.value,
-      selectedOptionValueIds: groups.length ? ids : []
+      lines: [
+        {
+          productId: pid,
+          quantity: quantity.value,
+          selectedOptionValueIds: groups.length ? ids : []
+        }
+      ]
     }
     const order = await request({
       url: '/orders',
@@ -222,7 +267,23 @@ async function buy() {
   min-width: 48rpx;
   text-align: center;
 }
+.actions {
+  display: flex;
+  gap: 24rpx;
+  align-items: stretch;
+}
+.cart-btn {
+  flex: 1;
+  margin: 0;
+  border-radius: 999rpx;
+  background: #fff;
+  color: #c97a3c;
+  border: 2rpx solid #c97a3c;
+  font-size: 28rpx;
+}
 .buy {
+  flex: 1;
+  margin: 0;
   border-radius: 999rpx;
 }
 </style>
