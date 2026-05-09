@@ -3,8 +3,10 @@ package com.milktea.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.milktea.config.OrderProperties;
 import com.milktea.domain.CartItem;
 import com.milktea.domain.CartItemStatus;
+import com.milktea.domain.OrderCancelReason;
 import com.milktea.domain.OrderItem;
 import com.milktea.domain.OrderStatus;
 import com.milktea.domain.Product;
@@ -31,6 +33,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -61,19 +64,22 @@ public class OrderService {
     private final ProductService productService;
     private final ProductOptionValueRepository productOptionValueRepository;
     private final ObjectMapper objectMapper;
+    private final OrderProperties orderProperties;
 
     public OrderService(
             ShopOrderRepository shopOrderRepository,
             CartItemRepository cartItemRepository,
             ProductService productService,
             ProductOptionValueRepository productOptionValueRepository,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            OrderProperties orderProperties
     ) {
         this.shopOrderRepository = shopOrderRepository;
         this.cartItemRepository = cartItemRepository;
         this.productService = productService;
         this.productOptionValueRepository = productOptionValueRepository;
         this.objectMapper = objectMapper;
+        this.orderProperties = orderProperties;
     }
 
     @Transactional
@@ -242,6 +248,40 @@ public class OrderService {
     }
 
     /**
+     * 支付完成后，在配置的短时窗口内由用户主动退单；超时则不可调用成功。
+     */
+    @Transactional
+    public OrderDetailDto cancelPaidOrderWithinWindow(AuthUser user, Long orderId) {
+        if (user.role() != Role.CUSTOMER) {
+            throw ApiException.forbidden("仅顾客可退单");
+        }
+        ShopOrder order = shopOrderRepository.findByIdAndUserId(orderId, user.id())
+                .orElseThrow(() -> ApiException.forbidden("不可操作他人订单"));
+        if (order.getStatus() == OrderStatus.USER_CANCELLED_AFTER_PAY) {
+            return toDetail(order);
+        }
+        if (order.getStatus() != OrderStatus.PAID) {
+            throw ApiException.conflict("当前订单状态不可退单");
+        }
+        if (order.getPaidAt() == null) {
+            throw ApiException.conflict("订单缺少支付时间，无法退单");
+        }
+        Duration window = orderProperties.getCancelAfterPayWindow();
+        Instant deadline = order.getPaidAt().plus(window);
+        Instant now = Instant.now();
+        if (!now.isBefore(deadline)) {
+            throw ApiException.conflict("已超过支付后退单时限");
+        }
+        order.setStatus(OrderStatus.USER_CANCELLED_AFTER_PAY);
+        order.setCancelledAt(now);
+        order.setCancelReason(OrderCancelReason.USER_PAY_WINDOW);
+        order.setUpdatedAt(now);
+        revertPaidCartItemsAfterUserCancelledPaidOrder(order.getId());
+        shopOrderRepository.save(order);
+        return toDetail(order);
+    }
+
+    /**
      * 将创建时间早于 {@code createdBefore} 的待支付订单置为已取消（供定时任务调用）。
      */
     @Transactional
@@ -282,6 +322,24 @@ public class OrderService {
                 continue;
             }
             c.setStatus(CartItemStatus.PAID);
+            c.setUpdatedAt(now);
+        }
+        cartItemRepository.saveAll(items);
+    }
+
+    /** 已支付订单被用户限时退单后，恢复购物车行为 PAID 的行 */
+    private void revertPaidCartItemsAfterUserCancelledPaidOrder(Long orderId) {
+        List<CartItem> items = cartItemRepository.findByOrderId(orderId);
+        if (items.isEmpty()) {
+            return;
+        }
+        Instant now = Instant.now();
+        for (CartItem c : items) {
+            if (c.getStatus() != CartItemStatus.PAID) {
+                continue;
+            }
+            c.setStatus(CartItemStatus.IN_CART);
+            c.setOrder(null);
             c.setUpdatedAt(now);
         }
         cartItemRepository.saveAll(items);
@@ -369,6 +427,17 @@ public class OrderService {
                 .map(this::toItemDto)
                 .toList();
         String paidAt = o.getPaidAt() != null ? formatInstant(o.getPaidAt()) : null;
+        Instant now = Instant.now();
+        Duration cancelWindow = orderProperties.getCancelAfterPayWindow();
+        boolean canCancelAfterPay = false;
+        String refundableUntil = null;
+        if (o.getStatus() == OrderStatus.PAID && o.getPaidAt() != null) {
+            Instant until = o.getPaidAt().plus(cancelWindow);
+            refundableUntil = formatInstant(until);
+            canCancelAfterPay = now.isBefore(until);
+        }
+        String cancelledAt = o.getCancelledAt() != null ? formatInstant(o.getCancelledAt()) : null;
+        String cancelReason = o.getCancelReason() != null ? o.getCancelReason().name() : null;
         return new OrderDetailDto(
                 o.getId(),
                 o.getOrderNo(),
@@ -378,6 +447,10 @@ public class OrderService {
                 formatInstant(o.getCreatedAt()),
                 formatInstant(o.getUpdatedAt()),
                 paidAt,
+                canCancelAfterPay,
+                refundableUntil,
+                cancelledAt,
+                cancelReason,
                 items
         );
     }

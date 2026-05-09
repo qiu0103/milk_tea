@@ -5,6 +5,9 @@
       <text class="row">状态 {{ statusText }}</text>
       <text class="row strong">应付 ¥{{ order.totalAmount }}</text>
       <text class="row sub" v-if="order.paidAt">支付时间 {{ order.paidAt }}</text>
+      <text class="row sub" v-if="order.refundableUntil && order.status === 'PAID'">
+        退单截止 {{ order.refundableUntil }}
+      </text>
     </view>
     <view class="card">
       <text class="h">商品明细</text>
@@ -25,7 +28,20 @@
     >
       确认支付（模拟）
     </button>
+    <button
+      v-if="order.canCancelAfterPay"
+      type="warn"
+      class="cancel-pay"
+      :loading="cancelling"
+      @click="cancelAfterPay"
+    >
+      申请退单（限时）
+    </button>
     <view v-else-if="order.status === 'PAID'" class="done">支付完成</view>
+    <view v-else-if="order.status === 'USER_CANCELLED_AFTER_PAY'" class="cancelled">
+      已退单（支付后限时）
+      <text v-if="order.cancelledAt" class="sub-block">退单时间 {{ order.cancelledAt }}</text>
+    </view>
     <view v-else-if="order.status === 'CANCELLED'" class="cancelled">订单已取消</view>
   </view>
 </template>
@@ -37,12 +53,14 @@ import { request } from '../../utils/request'
 
 const order = ref(null)
 const paying = ref(false)
+const cancelling = ref(false)
 let oid = 0
 
 const statusText = computed(() => {
   if (!order.value) return ''
   const s = order.value.status
   if (s === 'PAID') return '已支付'
+  if (s === 'USER_CANCELLED_AFTER_PAY') return '已退单'
   if (s === 'CANCELLED') return '已取消'
   return '待支付'
 })
@@ -92,6 +110,26 @@ async function pay() {
   } finally {
     paying.value = false
   }
+}
+
+async function cancelAfterPay() {
+  uni.showModal({
+    title: '确认退单',
+    content: '支付后限时内退单，商品将回到购物车（模拟退款即时到账）',
+    success: async (res) => {
+      if (!res.confirm) return
+      cancelling.value = true
+      try {
+        await request({ url: '/orders/' + oid + '/cancel-after-pay', method: 'POST' })
+        await load()
+        uni.showToast({ title: '退单成功', icon: 'success' })
+      } catch (e) {
+        uni.showToast({ title: e.message || '退单失败', icon: 'none' })
+      } finally {
+        cancelling.value = false
+      }
+    }
+  })
 }
 </script>
 
@@ -156,5 +194,15 @@ async function pay() {
   margin-top: 32rpx;
   color: #8c8c8c;
   font-size: 30rpx;
+}
+.sub-block {
+  display: block;
+  margin-top: 12rpx;
+  font-size: 24rpx;
+  color: #aaa;
+}
+.cancel-pay {
+  margin-top: 24rpx;
+  border-radius: 999rpx;
 }
 </style>

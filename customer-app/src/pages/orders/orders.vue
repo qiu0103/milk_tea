@@ -44,12 +44,14 @@ function open(id) {
 
 function orderStatusText(s) {
   if (s === 'PAID') return '已支付'
+  if (s === 'USER_CANCELLED_AFTER_PAY') return '已退单'
   if (s === 'CANCELLED') return '已取消'
   return '待支付'
 }
 
 function statusTagClass(s) {
   if (s === 'PAID') return 'ok'
+  if (s === 'USER_CANCELLED_AFTER_PAY') return 'off'
   if (s === 'CANCELLED') return 'off'
   return ''
 }

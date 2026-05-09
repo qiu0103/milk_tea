@@ -12,6 +12,10 @@ public record OrderDetailDto(
         String createdAt,
         String updatedAt,
         String paidAt,
+        boolean canCancelAfterPay,
+        String refundableUntil,
+        String cancelledAt,
+        String cancelReason,
         List<OrderItemDto> items
 ) {
 }

@@ -48,6 +48,13 @@ public class ShopOrder {
     @Column(name = "paid_at")
     private Instant paidAt;
 
+    @Column(name = "cancelled_at")
+    private Instant cancelledAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "cancel_reason", length = 48, columnDefinition = "VARCHAR(48)")
+    private OrderCancelReason cancelReason;
+
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @OrderBy("id ASC")
     private List<OrderItem> items = new ArrayList<>();
@@ -114,6 +121,22 @@ public class ShopOrder {
 
     public void setPaidAt(Instant paidAt) {
         this.paidAt = paidAt;
+    }
+
+    public Instant getCancelledAt() {
+        return cancelledAt;
+    }
+
+    public void setCancelledAt(Instant cancelledAt) {
+        this.cancelledAt = cancelledAt;
+    }
+
+    public OrderCancelReason getCancelReason() {
+        return cancelReason;
+    }
+
+    public void setCancelReason(OrderCancelReason cancelReason) {
+        this.cancelReason = cancelReason;
     }
 
     public List<OrderItem> getItems() {

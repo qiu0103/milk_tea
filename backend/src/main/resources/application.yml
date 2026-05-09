@@ -34,6 +34,8 @@ milktea:
   order:
     # ISO-8601 时长：待支付超过此时长自动取消（默认 15 分钟）
     pending-payment-timeout: PT15M
+    # 支付完成后用户可在此时间内退单（默认 3 分钟）
+    cancel-after-pay-window: PT3M
     # 扫描间隔（毫秒），默认每分钟
     cancel-task-interval-ms: 60000
   upload:

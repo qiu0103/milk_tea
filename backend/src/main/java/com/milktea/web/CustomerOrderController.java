@@ -64,4 +64,10 @@ public class CustomerOrderController {
     public PayResultDto pay(@AuthenticationPrincipal AuthUser user, @PathVariable Long id) {
         return orderService.pay(user, id);
     }
+
+    /** 支付完成后在服务端配置的时限内退单（模拟退款即时到账） */
+    @PostMapping("/{id}/cancel-after-pay")
+    public OrderDetailDto cancelAfterPay(@AuthenticationPrincipal AuthUser user, @PathVariable Long id) {
+        return orderService.cancelPaidOrderWithinWindow(user, id);
+    }
 }
