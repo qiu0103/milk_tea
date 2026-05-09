@@ -38,22 +38,26 @@
     }
   ],
   "tabBar": {
-    "color": "#999999",
-    "selectedColor": "#c97a3c",
-    "backgroundColor": "#ffffff",
+    "color": "#9CA3AF",
+    "selectedColor": "#1677FF",
+    "backgroundColor": "#FFFFFF",
     "borderStyle": "black",
+    "borderColor": "#E8E8E8",
+    "fontSize": "11px",
+    "iconWidth": "24",
+    "spacing": "3px",
     "list": [
       {
         "pagePath": "pages/index/index",
         "text": "菜单",
-        "iconPath": "static/tab.png",
-        "selectedIconPath": "static/tab-active.png"
+        "iconPath": "static/tab-menu.png",
+        "selectedIconPath": "static/tab-menu-active.png"
       },
       {
         "pagePath": "pages/mine/mine",
         "text": "我的",
-        "iconPath": "static/tab.png",
-        "selectedIconPath": "static/tab-active.png"
+        "iconPath": "static/tab-mine.png",
+        "selectedIconPath": "static/tab-mine-active.png"
       }
     ]
   },
