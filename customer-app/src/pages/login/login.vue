@@ -20,7 +20,7 @@ const password = ref('')
 
 onLoad(() => {
   if (uni.getStorageSync('mt_token')) {
-    uni.reLaunch({ url: '/pages/index/index' })
+    uni.switchTab({ url: '/pages/index/index' })
   }
 })
 
@@ -38,7 +38,7 @@ async function onLogin() {
     }
     uni.setStorageSync('mt_token', data.token)
     uni.setStorageSync('mt_user', JSON.stringify(data.user))
-    uni.reLaunch({ url: '/pages/index/index' })
+    uni.switchTab({ url: '/pages/index/index' })
   } catch (e) {
     uni.showToast({ title: e.message || '登录失败', icon: 'none' })
   }

@@ -4,8 +4,6 @@
       <text class="welcome">今天喝点什么？</text>
       <view class="actions">
         <text class="mini" @click="goCart">购物车{{ cartBadge }}</text>
-        <text class="mini" @click="goOrders">订单</text>
-        <text class="mini" @click="logout">退出</text>
       </view>
     </view>
     <view v-for="p in list" :key="p.id" class="item" @click="goDetail(p.id)">
@@ -31,7 +29,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { onShow, onReachBottom } from '@dcloudio/uni-app'
-import { request, clearAuth } from '../../utils/request'
+import { request } from '../../utils/request'
 import { resolveMediaUrl } from '../../utils/media'
 import { fetchCart, cartTotalAmount, cartItemCount } from '../../utils/cart'
 
@@ -99,10 +97,6 @@ function goDetail(id) {
   uni.navigateTo({ url: '/pages/product-detail/product-detail?id=' + id })
 }
 
-function goOrders() {
-  uni.navigateTo({ url: '/pages/orders/orders' })
-}
-
 function goCart() {
   uni.navigateTo({ url: '/pages/cart/cart' })
 }
@@ -112,19 +106,15 @@ function goCheckout() {
   uni.navigateTo({ url: '/pages/checkout/checkout' })
 }
 
-function logout() {
-  clearAuth()
-  uni.reLaunch({ url: '/pages/login/login' })
-}
 </script>
 
 <style scoped>
 .page {
   padding: 24rpx;
-  padding-bottom: 48rpx;
+  padding-bottom: calc(48rpx + 50px + env(safe-area-inset-bottom));
 }
 .page-with-dock {
-  padding-bottom: calc(140rpx + env(safe-area-inset-bottom));
+  padding-bottom: calc(140rpx + 50px + env(safe-area-inset-bottom));
 }
 .toolbar {
   display: flex;
@@ -186,7 +176,7 @@ function logout() {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: 0;
+  bottom: calc(50px + env(safe-area-inset-bottom));
   display: flex;
   align-items: center;
   gap: 24rpx;

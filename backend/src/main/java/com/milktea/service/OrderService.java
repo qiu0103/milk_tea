@@ -25,6 +25,7 @@ import com.milktea.web.dto.OrderDetailDto;
 import com.milktea.web.dto.OrderItemDto;
 import com.milktea.web.dto.PageResponse;
 import com.milktea.web.dto.PayResultDto;
+import com.milktea.web.dto.TeaCalendarDto;
 import com.milktea.web.error.ApiException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -35,6 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.EnumSet;
@@ -45,6 +47,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.Comparator;
 import java.util.stream.Collectors;
 
 @Service
@@ -202,6 +205,40 @@ public class OrderService {
         PageRequest pr = PageRequest.of(normalizePage(page), clampSize(size), Sort.by(Sort.Direction.DESC, "createdAt"));
         Page<ShopOrder> result = shopOrderRepository.findByUserIdOrderByCreatedAtDesc(user.id(), pr);
         return mapPage(result);
+    }
+
+    /**
+     * 按 {@link #DISPLAY_ZONE} 日历日汇总「已支付」订单日，用于顾客端奶茶月历；仅允许当前月及往前共 6 个自然月。
+     */
+    public TeaCalendarDto listTeaCalendar(AuthUser user, int year, int month) {
+        if (user.role() != Role.CUSTOMER) {
+            throw ApiException.forbidden("仅顾客可使用奶茶日历");
+        }
+        YearMonth nowYm = YearMonth.now(DISPLAY_ZONE);
+        YearMonth requested;
+        try {
+            requested = YearMonth.of(year, month);
+        } catch (Exception ex) {
+            throw ApiException.badRequest("无效的年月");
+        }
+        if (requested.isAfter(nowYm)) {
+            throw ApiException.badRequest("不能查看未到来的月份");
+        }
+        YearMonth earliest = nowYm.minusMonths(5);
+        if (requested.isBefore(earliest)) {
+            throw ApiException.badRequest("最多可查看最近 6 个月的记录");
+        }
+
+        Instant start = requested.atDay(1).atStartOfDay(DISPLAY_ZONE).toInstant();
+        Instant end = requested.plusMonths(1).atDay(1).atStartOfDay(DISPLAY_ZONE).toInstant();
+        List<ShopOrder> paid = shopOrderRepository.findByUserIdAndStatusAndPaidAtGreaterThanEqualAndPaidAtLessThan(
+                user.id(), OrderStatus.PAID, start, end);
+        List<Integer> days = paid.stream()
+                .map(o -> o.getPaidAt().atZone(DISPLAY_ZONE).toLocalDate().getDayOfMonth())
+                .distinct()
+                .sorted(Comparator.naturalOrder())
+                .toList();
+        return new TeaCalendarDto(requested.getYear(), requested.getMonthValue(), days);
     }
 
     public PageResponse<OrderDetailDto> listAllForAdmin(int page, int size) {

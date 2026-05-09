@@ -117,7 +117,7 @@ async function addCart() {
       selectedOptionValueIds: groups.length ? ids : [],
     })
     uni.showToast({ title: '已加入购物车', icon: 'success' })
-    uni.reLaunch({ url: '/pages/index/index' })
+    uni.switchTab({ url: '/pages/index/index' })
   } catch (e) {
     uni.showToast({ title: e.message || '加入购物车失败', icon: 'none' })
   } finally {

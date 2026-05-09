@@ -6,6 +6,7 @@ import com.milktea.web.dto.CreateOrderRequest;
 import com.milktea.web.dto.OrderDetailDto;
 import com.milktea.web.dto.PageResponse;
 import com.milktea.web.dto.PayResultDto;
+import com.milktea.web.dto.TeaCalendarDto;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -55,18 +56,28 @@ public class CustomerOrderController {
         return orderService.listMyOrders(user, page, size);
     }
 
-    @GetMapping("/{id}")
+    /** 已支付订单按自然日去重后的「有喝奶茶」日（日号 1–31），供月历点亮。 */
+    @GetMapping("/tea-calendar")
+    public TeaCalendarDto teaCalendar(
+            @AuthenticationPrincipal AuthUser user,
+            @RequestParam int year,
+            @RequestParam int month
+    ) {
+        return orderService.listTeaCalendar(user, year, month);
+    }
+
+    @GetMapping("/{id:\\d+}")
     public OrderDetailDto get(@AuthenticationPrincipal AuthUser user, @PathVariable Long id) {
         return orderService.getOrder(user, id);
     }
 
-    @PostMapping("/{id}/pay")
+    @PostMapping("/{id:\\d+}/pay")
     public PayResultDto pay(@AuthenticationPrincipal AuthUser user, @PathVariable Long id) {
         return orderService.pay(user, id);
     }
 
     /** 支付完成后在服务端配置的时限内退单（模拟退款即时到账） */
-    @PostMapping("/{id}/cancel-after-pay")
+    @PostMapping("/{id:\\d+}/cancel-after-pay")
     public OrderDetailDto cancelAfterPay(@AuthenticationPrincipal AuthUser user, @PathVariable Long id) {
         return orderService.cancelPaidOrderWithinWindow(user, id);
     }

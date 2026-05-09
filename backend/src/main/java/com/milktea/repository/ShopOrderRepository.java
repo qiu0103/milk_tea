@@ -12,6 +12,13 @@ import java.util.Optional;
 
 public interface ShopOrderRepository extends JpaRepository<ShopOrder, Long> {
 
+    List<ShopOrder> findByUserIdAndStatusAndPaidAtGreaterThanEqualAndPaidAtLessThan(
+            Long userId,
+            OrderStatus status,
+            Instant paidFromInclusive,
+            Instant paidToExclusive
+    );
+
     List<ShopOrder> findAllByStatusAndCreatedAtBefore(OrderStatus status, Instant createdBefore);
 
     Page<ShopOrder> findByUserIdOrderByCreatedAtDesc(Long userId, Pageable pageable);
