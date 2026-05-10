@@ -1,5 +1,9 @@
 <template>
   <div>
+    <div class="toolbar">
+      <el-button type="primary" @click="importDialog = true">导入订单</el-button>
+      <el-button @click="downloadTemplate">下载 CSV 模板</el-button>
+    </div>
     <el-table :data="rows" v-loading="loading" border stripe @row-click="onRowClick">
       <el-table-column prop="orderNo" label="订单号" min-width="180" />
       <el-table-column prop="userId" label="用户ID" width="100" />
@@ -37,6 +41,33 @@
         </div>
       </template>
     </el-drawer>
+
+    <el-dialog v-model="importDialog" title="导入订单（Excel）" width="520px" destroy-on-close @closed="resetImport">
+      <p class="import-hint">
+        请使用「下载模板」获取 .xlsx，按首行表头填写；也支持 UTF-8 CSV。必填列：<code>username</code>、<code>status</code>、<code>product_id</code>、<code>quantity</code>；可选
+        <code>order_group</code>（同值合并为一单）、<code>option_value_ids</code>（逗号分隔）、<code>paid_at</code>、<code>cancelled_at</code>。
+      </p>
+      <el-upload
+        ref="uploadRef"
+        :auto-upload="false"
+        :limit="1"
+        accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+        :on-change="onImportFileChange"
+      >
+        <el-button type="primary">选择文件</el-button>
+      </el-upload>
+      <div v-if="importResult" class="import-result">
+        <p>成功 {{ importResult.successCount }} 笔，失败 {{ importResult.failCount }} 笔。</p>
+        <el-table v-if="importResult.errors.length" :data="importResult.errors" border size="small" max-height="240">
+          <el-table-column prop="row" label="首行号" width="90" />
+          <el-table-column prop="message" label="原因" />
+        </el-table>
+      </div>
+      <template #footer>
+        <el-button @click="importDialog = false">关闭</el-button>
+        <el-button type="primary" :loading="importSubmitting" @click="submitImport">开始导入</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -52,6 +83,66 @@ const size = ref(10)
 const loading = ref(false)
 const drawer = ref(false)
 const detail = ref(null)
+
+const importDialog = ref(false)
+const importSubmitting = ref(false)
+const importFile = ref(null)
+const uploadRef = ref(null)
+const importResult = ref(null)
+
+function onImportFileChange(file) {
+  importFile.value = file.raw || null
+}
+
+function resetImport() {
+  importFile.value = null
+  importResult.value = null
+  uploadRef.value?.clearFiles()
+}
+
+async function downloadTemplate() {
+  try {
+    const { data } = await api.get('/admin/orders/import/template', { responseType: 'blob' })
+    const url = URL.createObjectURL(data)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'order-import-template.xlsx'
+    a.click()
+    URL.revokeObjectURL(url)
+  } catch (e) {
+    ElMessage.error(e.message)
+  }
+}
+
+async function submitImport() {
+  if (!importFile.value) {
+    ElMessage.warning('请先选择 Excel 或 CSV 文件')
+    return
+  }
+  importSubmitting.value = true
+  importResult.value = null
+  try {
+    const form = new FormData()
+    form.append('file', importFile.value)
+    const { data } = await api.post('/admin/orders/import', form, {
+      transformRequest: [(body, headers) => {
+        delete headers['Content-Type']
+        return body
+      }]
+    })
+    importResult.value = data
+    if (data.failCount === 0) {
+      ElMessage.success(`导入完成，成功 ${data.successCount} 笔`)
+    } else {
+      ElMessage.warning(`部分失败：成功 ${data.successCount}，失败 ${data.failCount}`)
+    }
+    await load()
+  } catch (e) {
+    ElMessage.error(e.message)
+  } finally {
+    importSubmitting.value = false
+  }
+}
 
 async function load() {
   loading.value = true
@@ -71,12 +162,14 @@ async function load() {
 function adminStatusLabel(status) {
   if (status === 'PAID') return '已支付'
   if (status === 'CANCELLED') return '已取消'
+  if (status === 'USER_CANCELLED_AFTER_PAY') return '已退单'
   return '待支付'
 }
 
 function adminStatusTagType(status) {
   if (status === 'PAID') return 'success'
   if (status === 'CANCELLED') return 'info'
+  if (status === 'USER_CANCELLED_AFTER_PAY') return 'info'
   return 'warning'
 }
 
@@ -106,6 +199,20 @@ onMounted(load)
 </script>
 
 <style scoped>
+.toolbar {
+  margin-bottom: 16px;
+  display: flex;
+  gap: 8px;
+}
+.import-hint {
+  font-size: 13px;
+  color: #606266;
+  line-height: 1.5;
+  margin: 0 0 12px;
+}
+.import-result {
+  margin-top: 16px;
+}
 .pager {
   margin-top: 16px;
   justify-content: flex-end;

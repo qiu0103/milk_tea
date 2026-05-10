@@ -17,6 +17,11 @@ public class OrderProperties {
      */
     private Duration cancelAfterPayWindow = Duration.ofMinutes(3);
 
+    /**
+     * 管理端单次导入订单 CSV 最大数据行数（不含表头）。
+     */
+    private int importMaxRows = 2000;
+
     public Duration getPendingPaymentTimeout() {
         return pendingPaymentTimeout;
     }
@@ -31,5 +36,13 @@ public class OrderProperties {
 
     public void setCancelAfterPayWindow(Duration cancelAfterPayWindow) {
         this.cancelAfterPayWindow = cancelAfterPayWindow;
+    }
+
+    public int getImportMaxRows() {
+        return importMaxRows;
+    }
+
+    public void setImportMaxRows(int importMaxRows) {
+        this.importMaxRows = importMaxRows;
     }
 }

@@ -14,14 +14,18 @@ import com.milktea.domain.ProductOptionGroup;
 import com.milktea.domain.ProductOptionValue;
 import com.milktea.domain.Role;
 import com.milktea.domain.ShopOrder;
+import com.milktea.domain.User;
 import com.milktea.repository.CartItemRepository;
 import com.milktea.repository.ProductOptionValueRepository;
 import com.milktea.repository.ShopOrderRepository;
+import com.milktea.repository.UserRepository;
 import com.milktea.security.AuthUser;
 import com.milktea.web.dto.CreateOrderLineRequest;
 import com.milktea.web.dto.CreateOrderRequest;
 import com.milktea.web.dto.OptionSnapshotEntry;
 import com.milktea.web.dto.OrderDetailDto;
+import com.milktea.web.dto.OrderImportErrorDto;
+import com.milktea.web.dto.OrderImportResultDto;
 import com.milktea.web.dto.OrderItemDto;
 import com.milktea.web.dto.PageResponse;
 import com.milktea.web.dto.PayResultDto;
@@ -31,23 +35,45 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.DataFormatter;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import java.io.ByteArrayOutputStream;
+import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.YearMonth;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.Comparator;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.stream.Collectors;
 
 @Service
@@ -68,6 +94,8 @@ public class OrderService {
     private final ProductOptionValueRepository productOptionValueRepository;
     private final ObjectMapper objectMapper;
     private final OrderProperties orderProperties;
+    private final UserRepository userRepository;
+    private final TransactionTemplate transactionTemplate;
 
     public OrderService(
             ShopOrderRepository shopOrderRepository,
@@ -75,7 +103,9 @@ public class OrderService {
             ProductService productService,
             ProductOptionValueRepository productOptionValueRepository,
             ObjectMapper objectMapper,
-            OrderProperties orderProperties
+            OrderProperties orderProperties,
+            UserRepository userRepository,
+            PlatformTransactionManager transactionManager
     ) {
         this.shopOrderRepository = shopOrderRepository;
         this.cartItemRepository = cartItemRepository;
@@ -83,6 +113,9 @@ public class OrderService {
         this.productOptionValueRepository = productOptionValueRepository;
         this.objectMapper = objectMapper;
         this.orderProperties = orderProperties;
+        this.userRepository = userRepository;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     @Transactional
@@ -506,6 +539,428 @@ public class OrderService {
                 i.getLineTotal(),
                 i.getOptionsSnapshot()
         );
+    }
+
+    /**
+     * 管理端「导入订单」所用 .xlsx 模板（首行表头 + 示例行）。
+     */
+    public byte[] buildImportTemplateXlsx() {
+        try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+            Sheet sh = wb.createSheet("orders");
+            String[][] rows = {
+                    {"order_group", "username", "status", "product_id", "quantity", "option_value_ids", "paid_at", "cancelled_at"},
+                    {"", "顾客登录账号", "PENDING_PAYMENT", "1", "1", "", "", ""},
+                    {"group-a", "顾客登录账号", "PENDING_PAYMENT", "1", "1", "", "", ""},
+                    {"group-a", "顾客登录账号", "PENDING_PAYMENT", "1", "2", "", "", ""},
+                    {"", "顾客登录账号", "PAID", "1", "1", "", "2024-06-01 12:00:00", ""}
+            };
+            for (int r = 0; r < rows.length; r++) {
+                Row row = sh.createRow(r);
+                for (int c = 0; c < rows[r].length; c++) {
+                    row.createCell(c).setCellValue(rows[r][c]);
+                }
+            }
+            wb.write(bos);
+            return bos.toByteArray();
+        } catch (IOException e) {
+            throw new IllegalStateException("生成模板失败", e);
+        }
+    }
+
+    /**
+     * 管理端导入订单：支持 .xlsx 与 CSV（UTF-8）；模式 A（真实可售商品），按 username 关联顾客；
+     * 同一 {@code order_group} 多行为一单，留空则每行独立一单。每个分组在独立事务中提交。
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public OrderImportResultDto importOrdersFromSpreadsheetForAdmin(InputStream in, String originalFilename) {
+        byte[] raw;
+        try {
+            raw = in.readAllBytes();
+        } catch (IOException e) {
+            throw ApiException.badRequest("读取文件失败");
+        }
+        List<List<String>> table;
+        if (isXlsx(originalFilename, raw)) {
+            table = parseXlsxToTable(raw);
+        } else {
+            table = parseCsvBytesToTable(raw);
+        }
+        return importOrdersFromTable(table);
+    }
+
+    private static boolean isXlsx(String originalFilename, byte[] raw) {
+        if (originalFilename != null && originalFilename.toLowerCase(Locale.ROOT).endsWith(".xlsx")) {
+            return true;
+        }
+        return raw.length >= 4 && raw[0] == 'P' && raw[1] == 'K';
+    }
+
+    private List<List<String>> parseXlsxToTable(byte[] raw) {
+        try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(raw))) {
+            if (wb.getNumberOfSheets() <= 0) {
+                throw ApiException.badRequest("Excel 工作簿无工作表");
+            }
+            Sheet sheet = wb.getSheetAt(0);
+            DataFormatter fmt = new DataFormatter();
+            List<List<String>> table = new ArrayList<>();
+            for (Row row : sheet) {
+                if (row == null) {
+                    continue;
+                }
+                int last = row.getLastCellNum();
+                if (last <= 0) {
+                    continue;
+                }
+                List<String> cells = new ArrayList<>();
+                for (int cn = 0; cn < last; cn++) {
+                    Cell cell = row.getCell(cn);
+                    cells.add(cell == null ? "" : fmt.formatCellValue(cell).trim());
+                }
+                while (!cells.isEmpty() && cells.get(cells.size() - 1).isBlank()) {
+                    cells.remove(cells.size() - 1);
+                }
+                if (cells.stream().allMatch(String::isBlank)) {
+                    continue;
+                }
+                table.add(cells);
+            }
+            if (table.isEmpty()) {
+                throw ApiException.badRequest("Excel 无有效内容");
+            }
+            normalizeTableRowWidths(table);
+            return table;
+        } catch (ApiException e) {
+            throw e;
+        } catch (IOException e) {
+            throw ApiException.badRequest("无法读取 Excel 文件");
+        } catch (RuntimeException e) {
+            throw ApiException.badRequest("无法解析 Excel，请确认是否为 .xlsx 格式");
+        }
+    }
+
+    private List<List<String>> parseCsvBytesToTable(byte[] raw) {
+        if (raw.length >= 3 && (raw[0] & 0xFF) == 0xEF && (raw[1] & 0xFF) == 0xBB && (raw[2] & 0xFF) == 0xBF) {
+            raw = Arrays.copyOfRange(raw, 3, raw.length);
+        }
+        List<List<String>> table = new ArrayList<>();
+        try (BufferedReader br = new BufferedReader(
+                new InputStreamReader(new ByteArrayInputStream(raw), StandardCharsets.UTF_8))) {
+            String ln;
+            while ((ln = br.readLine()) != null) {
+                if (!ln.isBlank()) {
+                    table.add(parseCsvLine(ln));
+                }
+            }
+        } catch (IOException e) {
+            throw ApiException.badRequest("解析 CSV 失败");
+        }
+        if (table.isEmpty()) {
+            throw ApiException.badRequest("CSV 无有效内容");
+        }
+        normalizeTableRowWidths(table);
+        return table;
+    }
+
+    private static void normalizeTableRowWidths(List<List<String>> table) {
+        int w = table.stream().mapToInt(List::size).max().orElse(0);
+        for (List<String> row : table) {
+            while (row.size() < w) {
+                row.add("");
+            }
+        }
+    }
+
+    private OrderImportResultDto importOrdersFromTable(List<List<String>> table) {
+        LinkedHashMap<String, Integer> headerIndex = parseImportHeaderRow(table.get(0));
+        int iOrderGroup = optionalCol(headerIndex, "order_group");
+        int iUsername = requireCol(headerIndex, "username");
+        int iStatus = requireCol(headerIndex, "status");
+        int iProductId = requireCol(headerIndex, "product_id");
+        int iQty = requireCol(headerIndex, "quantity");
+        int iOpts = optionalCol(headerIndex, "option_value_ids");
+        int iPaid = optionalCol(headerIndex, "paid_at");
+        int iCancelled = optionalCol(headerIndex, "cancelled_at");
+
+        int maxCol = headerIndex.values().stream().mapToInt(Integer::intValue).max().orElse(0);
+        List<ImportCsvRow> rows = new ArrayList<>();
+        for (int i = 1; i < table.size(); i++) {
+            int lineNum = i + 1;
+            List<String> cells = table.get(i);
+            if (cells.size() <= maxCol) {
+                throw ApiException.badRequest("第 " + lineNum + " 行列数不足（至少 " + (maxCol + 1) + " 列）");
+            }
+            String orderGroup = iOrderGroup < 0 ? "" : cells.get(iOrderGroup);
+            String username = cells.get(iUsername).trim();
+            String statusRaw = cells.get(iStatus).trim();
+            String productIdStr = cells.get(iProductId).trim();
+            String qtyStr = cells.get(iQty).trim();
+            String opts = iOpts < 0 ? "" : cells.get(iOpts);
+            String paidRaw = iPaid < 0 ? "" : cells.get(iPaid);
+            String cancelledRaw = iCancelled < 0 ? "" : cells.get(iCancelled);
+            if (username.isEmpty() || statusRaw.isEmpty() || productIdStr.isEmpty() || qtyStr.isEmpty()) {
+                throw ApiException.badRequest("第 " + lineNum + " 行：username、status、product_id、quantity 不能为空");
+            }
+            long productId;
+            try {
+                productId = Long.parseLong(productIdStr);
+            } catch (NumberFormatException e) {
+                throw ApiException.badRequest("第 " + lineNum + " 行：product_id 无效");
+            }
+            int quantity;
+            try {
+                quantity = Integer.parseInt(qtyStr);
+            } catch (NumberFormatException e) {
+                throw ApiException.badRequest("第 " + lineNum + " 行：quantity 无效");
+            }
+            if (quantity < 1 || quantity > 99) {
+                throw ApiException.badRequest("第 " + lineNum + " 行：quantity 须在 1～99");
+            }
+            rows.add(new ImportCsvRow(lineNum, orderGroup, username, statusRaw, productId, quantity, opts, paidRaw, cancelledRaw));
+        }
+
+        if (rows.size() > orderProperties.getImportMaxRows()) {
+            throw ApiException.badRequest("数据行超过上限 " + orderProperties.getImportMaxRows());
+        }
+
+        Map<String, List<ImportCsvRow>> groups = new LinkedHashMap<>();
+        for (ImportCsvRow row : rows) {
+            String gk = row.orderGroup().isBlank() ? "__row_" + row.lineNumber() : row.orderGroup().trim();
+            groups.computeIfAbsent(gk, k -> new ArrayList<>()).add(row);
+        }
+        for (List<ImportCsvRow> g : groups.values()) {
+            g.sort(Comparator.comparingInt(ImportCsvRow::lineNumber));
+        }
+
+        List<OrderImportErrorDto> errors = new ArrayList<>();
+        int success = 0;
+        for (List<ImportCsvRow> group : groups.values()) {
+            int firstRow = group.get(0).lineNumber();
+            try {
+                ensureGroupFieldConsistency(group);
+                transactionTemplate.executeWithoutResult(status -> persistImportedOrderGroup(group));
+                success++;
+            } catch (ApiException ex) {
+                errors.add(new OrderImportErrorDto(firstRow, ex.getMessage()));
+            } catch (RuntimeException ex) {
+                String msg = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
+                errors.add(new OrderImportErrorDto(firstRow, msg));
+            }
+        }
+        return new OrderImportResultDto(success, errors.size(), errors);
+    }
+
+    private void ensureGroupFieldConsistency(List<ImportCsvRow> lines) {
+        ImportCsvRow a = lines.get(0);
+        for (ImportCsvRow r : lines) {
+            if (!a.username().equals(r.username())) {
+                throw ApiException.badRequest("同一 order_group 内 username 须一致（首行 " + a.lineNumber() + "）");
+            }
+            if (!a.statusRaw().equals(r.statusRaw())) {
+                throw ApiException.badRequest("同一 order_group 内 status 须一致（首行 " + a.lineNumber() + "）");
+            }
+            if (!a.paidAtRaw().equals(r.paidAtRaw())) {
+                throw ApiException.badRequest("同一 order_group 内 paid_at 须一致（首行 " + a.lineNumber() + "）");
+            }
+            if (!a.cancelledAtRaw().equals(r.cancelledAtRaw())) {
+                throw ApiException.badRequest("同一 order_group 内 cancelled_at 须一致（首行 " + a.lineNumber() + "）");
+            }
+        }
+    }
+
+    private void persistImportedOrderGroup(List<ImportCsvRow> lines) {
+        ImportCsvRow head = lines.get(0);
+        OrderStatus target;
+        try {
+            target = OrderStatus.valueOf(head.statusRaw().trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw ApiException.badRequest("无效的状态： " + head.statusRaw());
+        }
+
+        User user = userRepository.findByUsername(head.username().trim())
+                .orElseThrow(() -> ApiException.badRequest("用户不存在：" + head.username()));
+        if (user.getRole() != Role.CUSTOMER) {
+            throw ApiException.badRequest("仅可为顾客账号导入订单：" + head.username());
+        }
+
+        Instant paidAt = parseImportInstant(head.paidAtRaw(), "paid_at");
+        Instant cancelledAt = parseImportInstant(head.cancelledAtRaw(), "cancelled_at");
+        validateImportTargetStatus(target, paidAt);
+
+        ShopOrder order = new ShopOrder();
+        order.setOrderNo(generateOrderNo());
+        order.setUserId(user.getId());
+        order.setStatus(OrderStatus.PENDING_PAYMENT);
+        BigDecimal total = BigDecimal.ZERO;
+        for (ImportCsvRow r : lines) {
+            CreateOrderLineRequest lineReq = new CreateOrderLineRequest(
+                    r.productId(), r.quantity(), parseImportOptionIds(r.optionValueIdsRaw()));
+            Product p = productService.getSellableProductOrThrow(lineReq.productId());
+            BigDecimal lineTotal = p.getPrice().multiply(BigDecimal.valueOf(lineReq.quantity()));
+            total = total.add(lineTotal);
+            OrderItem line = new OrderItem();
+            line.setProductId(p.getId());
+            line.setProductNameSnapshot(p.getName());
+            line.setUnitPriceSnapshot(p.getPrice());
+            line.setQuantity(lineReq.quantity());
+            line.setLineTotal(lineTotal);
+            line.setOptionsSnapshot(buildOptionsSnapshot(p, lineReq));
+            order.addItem(line);
+        }
+        order.setTotalAmount(total);
+        shopOrderRepository.save(order);
+        applyImportedFinalStatus(order, target, paidAt, cancelledAt);
+        shopOrderRepository.save(order);
+    }
+
+    private static void validateImportTargetStatus(OrderStatus target, Instant paidAt) {
+        if (target == OrderStatus.USER_CANCELLED_AFTER_PAY && paidAt == null) {
+            throw ApiException.badRequest("状态 USER_CANCELLED_AFTER_PAY 须填写 paid_at");
+        }
+    }
+
+    private void applyImportedFinalStatus(ShopOrder order, OrderStatus target, Instant paidAt, Instant cancelledAt) {
+        Instant now = Instant.now();
+        switch (target) {
+            case PENDING_PAYMENT -> {
+            }
+            case PAID -> {
+                order.setStatus(OrderStatus.PAID);
+                order.setPaidAt(paidAt != null ? paidAt : now);
+                order.setUpdatedAt(now);
+            }
+            case CANCELLED -> {
+                order.setStatus(OrderStatus.CANCELLED);
+                order.setCancelledAt(cancelledAt != null ? cancelledAt : now);
+                order.setCancelReason(OrderCancelReason.USER_CANCEL);
+                order.setUpdatedAt(now);
+            }
+            case USER_CANCELLED_AFTER_PAY -> {
+                order.setStatus(OrderStatus.USER_CANCELLED_AFTER_PAY);
+                order.setPaidAt(paidAt);
+                Instant c = cancelledAt != null ? cancelledAt : now;
+                if (c.isBefore(paidAt)) {
+                    c = paidAt.plusSeconds(1);
+                }
+                order.setCancelledAt(c);
+                order.setCancelReason(OrderCancelReason.USER_PAY_WINDOW);
+                order.setUpdatedAt(now);
+            }
+            default -> throw ApiException.badRequest("该状态不支持通过导入创建：" + target);
+        }
+    }
+
+    private Instant parseImportInstant(String raw, String fieldLabel) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String s = raw.trim();
+        try {
+            return Instant.parse(s);
+        } catch (DateTimeParseException ignored) {
+        }
+        try {
+            LocalDateTime ldt = LocalDateTime.parse(s, DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS"));
+            return ldt.atZone(DISPLAY_ZONE).toInstant();
+        } catch (DateTimeParseException ignored) {
+        }
+        try {
+            LocalDateTime ldt = LocalDateTime.parse(s, DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+            return ldt.atZone(DISPLAY_ZONE).toInstant();
+        } catch (DateTimeParseException e) {
+            throw ApiException.badRequest(fieldLabel + " 时间格式无效，示例：2024-06-01 12:00:00 或 ISO-8601");
+        }
+    }
+
+    private static List<Long> parseImportOptionIds(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return List.of();
+        }
+        String[] parts = raw.split(",");
+        List<Long> ids = new ArrayList<>();
+        for (String p : parts) {
+            String t = p.trim();
+            if (t.isEmpty()) {
+                continue;
+            }
+            try {
+                ids.add(Long.parseLong(t));
+            } catch (NumberFormatException e) {
+                throw ApiException.badRequest("option_value_ids 含无效数字：" + t);
+            }
+        }
+        return ids;
+    }
+
+    private static LinkedHashMap<String, Integer> parseImportHeaderRow(List<String> headerCells) {
+        LinkedHashMap<String, Integer> map = new LinkedHashMap<>();
+        for (int i = 0; i < headerCells.size(); i++) {
+            String key = headerCells.get(i).trim().toLowerCase(Locale.ROOT);
+            if (!key.isEmpty()) {
+                map.putIfAbsent(key, i);
+            }
+        }
+        return map;
+    }
+
+    private static int requireCol(Map<String, Integer> headerIndex, String name) {
+        Integer idx = headerIndex.get(name.toLowerCase(Locale.ROOT));
+        if (idx == null) {
+            throw ApiException.badRequest("表头缺少列：" + name);
+        }
+        return idx;
+    }
+
+    private static int optionalCol(Map<String, Integer> headerIndex, String name) {
+        Integer idx = headerIndex.get(name.toLowerCase(Locale.ROOT));
+        return idx == null ? -1 : idx;
+    }
+
+    /**
+     * 极简 RFC4180 风格解析：逗号分隔、双引号包裹、引号内双引号转义。
+     */
+    private static List<String> parseCsvLine(String line) {
+        List<String> out = new ArrayList<>();
+        StringBuilder cur = new StringBuilder();
+        boolean inQuotes = false;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (inQuotes) {
+                if (c == '"') {
+                    if (i + 1 < line.length() && line.charAt(i + 1) == '"') {
+                        cur.append('"');
+                        i++;
+                    } else {
+                        inQuotes = false;
+                    }
+                } else {
+                    cur.append(c);
+                }
+            } else {
+                if (c == '"') {
+                    inQuotes = true;
+                } else if (c == ',') {
+                    out.add(cur.toString());
+                    cur.setLength(0);
+                } else {
+                    cur.append(c);
+                }
+            }
+        }
+        out.add(cur.toString());
+        return out;
+    }
+
+    private record ImportCsvRow(
+            int lineNumber,
+            String orderGroup,
+            String username,
+            String statusRaw,
+            long productId,
+            int quantity,
+            String optionValueIdsRaw,
+            String paidAtRaw,
+            String cancelledAtRaw
+    ) {
     }
 
     private int normalizePage(int page) {
