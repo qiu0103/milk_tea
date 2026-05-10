@@ -39,7 +39,7 @@ milktea:
     # 扫描间隔（毫秒），默认每分钟
     cancel-task-interval-ms: 60000
     # 管理端单次导入订单 CSV 最大行数（不含表头）
-    import-max-rows: 2000
+    import-max-rows: 50000
   upload:
     # 可通过环境变量 MILKTEA_UPLOAD_DIR 覆盖（建议使用绝对路径以便运维备份）
     dir: ${MILKTEA_UPLOAD_DIR:./data/uploads}

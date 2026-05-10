@@ -42,7 +42,15 @@
       </template>
     </el-drawer>
 
-    <el-dialog v-model="importDialog" title="导入订单（Excel）" width="520px" destroy-on-close @closed="resetImport">
+    <el-dialog
+      v-model="importDialog"
+      title="导入订单（Excel）"
+      width="520px"
+      destroy-on-close
+      append-to-body
+      :lock-scroll="false"
+      @closed="resetImport"
+    >
       <p class="import-hint">
         请使用「下载模板」获取 .xlsx，按首行表头填写；也支持 UTF-8 CSV。必填列：<code>username</code>、<code>status</code>、<code>product_id</code>、<code>quantity</code>；可选
         <code>order_group</code>（同值合并为一单）、<code>option_value_ids</code>（逗号分隔）、<code>paid_at</code>、<code>cancelled_at</code>。
@@ -58,6 +66,7 @@
       </el-upload>
       <div v-if="importResult" class="import-result">
         <p>成功 {{ importResult.successCount }} 笔，失败 {{ importResult.failCount }} 笔。</p>
+        <p v-if="importResult.completedAt" class="import-completed-at">完成时间：{{ importResult.completedAt }}</p>
         <el-table v-if="importResult.errors.length" :data="importResult.errors" border size="small" max-height="240">
           <el-table-column prop="row" label="首行号" width="90" />
           <el-table-column prop="message" label="原因" />

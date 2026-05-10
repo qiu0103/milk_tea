@@ -39,7 +39,12 @@ function logout() {
 
 <style scoped>
 .layout {
-  height: 100vh;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+.layout > .el-container {
+  flex: 1;
+  min-height: 0;
 }
 .header {
   display: flex;

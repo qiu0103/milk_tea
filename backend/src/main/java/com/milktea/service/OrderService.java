@@ -746,7 +746,8 @@ public class OrderService {
                 errors.add(new OrderImportErrorDto(firstRow, msg));
             }
         }
-        return new OrderImportResultDto(success, errors.size(), errors);
+        String completedAt = DISPLAY_TIME.format(Instant.now());
+        return new OrderImportResultDto(success, errors.size(), errors, completedAt);
     }
 
     private void ensureGroupFieldConsistency(List<ImportCsvRow> lines) {
