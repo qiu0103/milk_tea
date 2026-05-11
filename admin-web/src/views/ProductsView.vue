@@ -7,6 +7,8 @@
       <el-table-column prop="id" label="ID" width="80" />
       <el-table-column prop="name" label="名称" min-width="140" />
       <el-table-column prop="price" label="价格" width="100" />
+      <el-table-column prop="inventory" label="可售库存" width="100" />
+      <el-table-column prop="dailyInventory" label="每日配额" width="100" />
       <el-table-column prop="shelfStatus" label="上架" width="100">
         <template #default="{ row }">
           <el-tag :type="row.shelfStatus === 'ON_SHELF' ? 'success' : 'info'">
@@ -76,6 +78,12 @@
             <el-option label="下架" value="OFF_SHELF" />
           </el-select>
         </el-form-item>
+        <el-form-item label="可售库存">
+          <el-input-number v-model="form.inventory" :min="0" :step="1" :precision="0" />
+        </el-form-item>
+        <el-form-item label="每日配额">
+          <el-input-number v-model="form.dailyInventory" :min="0" :step="1" :precision="0" />
+        </el-form-item>
         <el-divider content-position="left">规格选项（每栏单选，顾客下单必选）</el-divider>
         <div class="option-toolbar">
           <el-button type="primary" link @click="addOptionGroup">添加规格栏</el-button>
@@ -125,6 +133,8 @@ const form = ref({
   imageUrl: '',
   description: '',
   shelfStatus: 'ON_SHELF',
+  inventory: 0,
+  dailyInventory: 0,
   optionGroups: []
 })
 let editId = null
@@ -252,6 +262,8 @@ function openEdit(row) {
     imageUrl: row.imageUrl || '',
     description: row.description || '',
     shelfStatus: row.shelfStatus,
+    inventory: Number(row.inventory ?? 0),
+    dailyInventory: Number(row.dailyInventory ?? 0),
     optionGroups: normalizeOptionGroups(row.optionGroups)
   }
   dialog.value = true
@@ -264,6 +276,8 @@ function resetForm() {
     imageUrl: '',
     description: '',
     shelfStatus: 'ON_SHELF',
+    inventory: 0,
+    dailyInventory: 0,
     optionGroups: []
   }
 }
@@ -293,6 +307,8 @@ async function save() {
       imageUrl: form.value.imageUrl || '',
       description: form.value.description || '',
       shelfStatus: form.value.shelfStatus,
+      inventory: form.value.inventory ?? 0,
+      dailyInventory: form.value.dailyInventory ?? 0,
       optionGroups: buildOptionGroupsPayload()
     }
     if (editing.value && editId) {

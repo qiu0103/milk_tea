@@ -105,6 +105,7 @@ public class OrderService {
     private final TransactionTemplate transactionTemplate;
     private final TransactionTemplate readOnlyPrefetchTemplate;
     private final TransactionTemplate importBatchTxTemplate;
+    private final ProductInventoryService productInventoryService;
 
     public OrderService(
             ShopOrderRepository shopOrderRepository,
@@ -115,7 +116,8 @@ public class OrderService {
             ObjectMapper objectMapper,
             OrderProperties orderProperties,
             UserRepository userRepository,
-            PlatformTransactionManager transactionManager
+            PlatformTransactionManager transactionManager,
+            ProductInventoryService productInventoryService
     ) {
         this.shopOrderRepository = shopOrderRepository;
         this.cartItemRepository = cartItemRepository;
@@ -132,6 +134,7 @@ public class OrderService {
         this.readOnlyPrefetchTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
         this.importBatchTxTemplate = new TransactionTemplate(transactionManager);
         this.importBatchTxTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
+        this.productInventoryService = productInventoryService;
     }
 
     @Transactional
@@ -161,6 +164,7 @@ public class OrderService {
         }
         order.setTotalAmount(total);
 
+        productInventoryService.deductForNewPendingOrder(order.getItems());
         shopOrderRepository.save(order);
         return toDetail(order);
     }
@@ -192,8 +196,11 @@ public class OrderService {
             if (o.getStatus() != OrderStatus.PENDING_PAYMENT) {
                 throw ApiException.conflict("购物车数据已过期，请刷新后重试");
             }
+            productInventoryService.releaseForOrderLines(o.getItems());
             revertCartItemsForCancelledOrder(oid);
             o.setStatus(OrderStatus.CANCELLED);
+            o.setCancelledAt(now);
+            o.setCancelReason(OrderCancelReason.USER_CANCEL);
             o.setUpdatedAt(now);
             shopOrderRepository.save(o);
         }
@@ -230,11 +237,13 @@ public class OrderService {
             order.addItem(line);
         }
         order.setTotalAmount(total);
+        productInventoryService.deductForNewPendingOrder(order.getItems());
         shopOrderRepository.save(order);
 
         Instant attachTime = Instant.now();
         for (CartItem row : rows) {
             row.setOrder(order);
+            row.setStatus(CartItemStatus.PENDING_PAYMENT);
             row.setUpdatedAt(attachTime);
         }
         cartItemRepository.saveAll(rows);
@@ -358,6 +367,7 @@ public class OrderService {
         if (!now.isBefore(deadline)) {
             throw ApiException.conflict("已超过支付后退单时限");
         }
+        productInventoryService.releaseForOrderLines(order.getItems());
         order.setStatus(OrderStatus.USER_CANCELLED_AFTER_PAY);
         order.setCancelledAt(now);
         order.setCancelReason(OrderCancelReason.USER_PAY_WINDOW);
@@ -365,6 +375,15 @@ public class OrderService {
         revertPaidCartItemsAfterUserCancelledPaidOrder(order.getId());
         shopOrderRepository.save(order);
         return toDetail(order);
+    }
+
+    /**
+     * 与待支付超时关单使用相同截止时间规则，供定时任务与日更前置编排复用。
+     */
+    @Transactional
+    public void cancelStalePendingPaymentOrdersDueNow() {
+        Instant deadline = Instant.now().minus(orderProperties.getPendingPaymentTimeout());
+        cancelPendingPaymentOrdersCreatedBefore(deadline);
     }
 
     /**
@@ -379,8 +398,11 @@ public class OrderService {
         }
         Instant now = Instant.now();
         for (ShopOrder order : stale) {
+            productInventoryService.releaseForOrderLines(order.getItems());
             revertCartItemsForCancelledOrder(order.getId());
             order.setStatus(OrderStatus.CANCELLED);
+            order.setCancelledAt(now);
+            order.setCancelReason(OrderCancelReason.TIMEOUT_CLOSE);
             order.setUpdatedAt(now);
         }
         shopOrderRepository.saveAll(stale);
@@ -1025,6 +1047,9 @@ public class OrderService {
             order.addItem(line);
         }
         order.setTotalAmount(total);
+        if (target == OrderStatus.PENDING_PAYMENT || target == OrderStatus.PAID) {
+            productInventoryService.deductForNewPendingOrder(order.getItems());
+        }
         applyImportedFinalStatus(order, target, paidAt, cancelledAt);
         shopOrderRepository.save(order);
     }

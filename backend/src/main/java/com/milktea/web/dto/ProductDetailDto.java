@@ -13,6 +13,10 @@ public record ProductDetailDto(
         boolean deleted,
         String createdAt,
         String updatedAt,
+        int inventory,
+        int dailyInventory,
+        /** 顾客端接口下发低库存阈值；管理端可为 null。 */
+        Integer lowStockThreshold,
         List<ProductOptionGroupDto> optionGroups
 ) {
 }

@@ -42,6 +42,12 @@ public class Product {
     @Column(name = "shelf_status", nullable = false, length = 32)
     private ProductShelfStatus shelfStatus = ProductShelfStatus.OFF_SHELF;
 
+    @Column(nullable = false)
+    private int inventory;
+
+    @Column(name = "daily_inventory", nullable = false)
+    private int dailyInventory;
+
     @Column(name = "is_deleted", nullable = false)
     private boolean deleted;
 
@@ -103,6 +109,22 @@ public class Product {
 
     public void setShelfStatus(ProductShelfStatus shelfStatus) {
         this.shelfStatus = shelfStatus;
+    }
+
+    public int getInventory() {
+        return inventory;
+    }
+
+    public void setInventory(int inventory) {
+        this.inventory = inventory;
+    }
+
+    public int getDailyInventory() {
+        return dailyInventory;
+    }
+
+    public void setDailyInventory(int dailyInventory) {
+        this.dailyInventory = dailyInventory;
     }
 
     public boolean isDeleted() {

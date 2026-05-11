@@ -11,6 +11,8 @@
       <view class="meta">
         <text class="name">{{ p.name }}</text>
         <text class="price">¥{{ p.price }}</text>
+        <text v-if="isSoldOut(p)" class="stock stock-soldout">已售罄</text>
+        <text v-else-if="isLowStock(p)" class="stock stock-low">库存紧张（剩余 {{ p.inventory }}）</text>
       </view>
     </view>
     <view class="more" v-if="!last && list.length">加载更多…</view>
@@ -48,6 +50,22 @@ const cartBadge = computed(() => {
   const n = cartItemCount(cartLines.value)
   return n > 0 ? `(${n})` : ''
 })
+
+function lowStockThresholdOf(p) {
+  const t = p && p.lowStockThreshold
+  if (t === null || t === undefined || Number.isNaN(Number(t))) return 5
+  return Number(t)
+}
+
+function isSoldOut(p) {
+  return Number(p?.inventory ?? 0) === 0
+}
+
+function isLowStock(p) {
+  const inv = Number(p?.inventory ?? 0)
+  const thresh = lowStockThresholdOf(p)
+  return inv > 0 && inv < thresh
+}
 
 async function refreshCart() {
   try {
@@ -164,6 +182,17 @@ function goCheckout() {
   font-size: 32rpx;
   color: #c97a3c;
   font-weight: 600;
+}
+.stock {
+  font-size: 24rpx;
+}
+.stock-low {
+  color: #c97a3c;
+  margin-top: 8rpx;
+}
+.stock-soldout {
+  color: #999;
+  margin-top: 8rpx;
 }
 .more,
 .empty {

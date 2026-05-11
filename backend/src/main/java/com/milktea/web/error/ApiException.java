@@ -36,4 +36,8 @@ public class ApiException extends RuntimeException {
     public static ApiException badRequest(String message) {
         return new ApiException(HttpStatus.BAD_REQUEST, "BAD_REQUEST", message);
     }
+
+    public static ApiException insufficientInventory(String message) {
+        return new ApiException(HttpStatus.CONFLICT, "INSUFFICIENT_INVENTORY", message);
+    }
 }

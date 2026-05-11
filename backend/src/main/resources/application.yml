@@ -42,6 +42,13 @@ milktea:
     import-max-rows: 50000
     # 导入批量提交：单事务内订单组数（失败则该批逐单重试）
     import-batch-size: 100
+
+  inventory:
+    # 每日凌晨将 inventory 置为 daily_inventory；任务内会先执行待支付超时关单（INV-S-03）
+    daily-reset-cron: "0 0 1 * * *"
+    daily-reset-zone: Asia/Shanghai
+    low-stock-threshold: 5
+
   upload:
     # 可通过环境变量 MILKTEA_UPLOAD_DIR 覆盖（建议使用绝对路径以便运维备份）
     dir: ${MILKTEA_UPLOAD_DIR:./data/uploads}

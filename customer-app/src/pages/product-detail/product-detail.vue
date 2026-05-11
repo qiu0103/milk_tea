@@ -4,6 +4,8 @@
     <view class="panel">
       <text class="name">{{ product.name }}</text>
       <text class="price">¥{{ product.price }}</text>
+      <text v-if="soldOut" class="stock-banner soldout">已售罄，暂不可购买</text>
+      <text v-else-if="lowStockHint" class="stock-banner warn">库存紧张（剩余 {{ product.inventory }}）</text>
       <text class="desc">{{ product.description || '暂无描述' }}</text>
 
       <view v-if="product.optionGroups && product.optionGroups.length" class="specs">
@@ -27,20 +29,22 @@
         <view class="qty-stepper">
           <view :class="['qty-btn', quantity <= 1 ? 'qty-btn-off' : '']" @click="decQty">−</view>
           <text class="qty-num">{{ quantity }}</text>
-          <view :class="['qty-btn', quantity >= MAX_QTY ? 'qty-btn-off' : '']" @click="incQty">+</view>
+          <view :class="['qty-btn', quantity >= maxQty ? 'qty-btn-off' : '']" @click="incQty">+</view>
         </view>
       </view>
 
       <view class="actions">
-        <button class="cart-btn" :disabled="adding" @click="addCart">加入购物车</button>
-        <button type="primary" class="buy" :loading="buying" @click="buy">立即购买</button>
+        <button class="cart-btn" :disabled="adding || soldOut" @click="addCart">加入购物车</button>
+        <button type="primary" class="buy" :loading="buying" :disabled="soldOut" @click="buy">
+          {{ soldOut ? '已售罄' : '立即购买' }}
+        </button>
       </view>
     </view>
   </view>
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { request } from '../../utils/request'
 import { resolveMediaUrl } from '../../utils/media'
@@ -55,6 +59,29 @@ const selectedByGroup = ref({})
 const defaultImg =
   'https://images.unsplash.com/photo-1544787219-7f560ccb21c3?w=800&h=600&fit=crop'
 let pid = 0
+
+const soldOut = computed(() => Number(product.value?.inventory ?? 0) === 0)
+
+const maxQty = computed(() => {
+  const inv = Number(product.value?.inventory ?? 0)
+  if (!Number.isFinite(inv) || inv <= 0) return 1
+  return Math.min(MAX_QTY, inv)
+})
+
+const lowStockHint = computed(() => {
+  if (!product.value || soldOut.value) return false
+  const inv = Number(product.value.inventory ?? 0)
+  const th =
+    product.value.lowStockThreshold == null ? 5 : Number(product.value.lowStockThreshold)
+  const lim = Number.isFinite(th) ? th : 5
+  return inv > 0 && inv < lim
+})
+
+watch(maxQty, (cap) => {
+  if (quantity.value > cap) quantity.value = cap
+  if (quantity.value < 1) quantity.value = 1
+})
+
 /** 防止连点在 buying 仍为 false 时重复 POST /orders */
 let buySubmitLock = false
 let addCartLock = false
@@ -78,7 +105,7 @@ function decQty() {
 }
 
 function incQty() {
-  if (quantity.value < MAX_QTY) quantity.value++
+  if (quantity.value < maxQty.value) quantity.value++
 }
 
 async function load() {
@@ -102,6 +129,10 @@ function collectOptionPayload() {
 
 async function addCart() {
   if (addCartLock || adding.value) return
+  if (soldOut.value) {
+    uni.showToast({ title: '该商品已售罄', icon: 'none' })
+    return
+  }
   const ok = collectOptionPayload()
   if (!ok) {
     uni.showToast({ title: '请选择全部规格', icon: 'none' })
@@ -128,6 +159,10 @@ async function addCart() {
 
 async function buy() {
   if (buySubmitLock || buying.value) return
+  if (soldOut.value) {
+    uni.showToast({ title: '该商品已售罄', icon: 'none' })
+    return
+  }
   const ok = collectOptionPayload()
   if (!ok) {
     uni.showToast({ title: '请选择全部规格', icon: 'none' })
@@ -188,6 +223,17 @@ async function buy() {
   font-weight: 700;
   margin: 16rpx 0 24rpx;
   display: block;
+}
+.stock-banner {
+  font-size: 26rpx;
+  display: block;
+  margin-bottom: 16rpx;
+}
+.stock-banner.warn {
+  color: #c97a3c;
+}
+.stock-banner.soldout {
+  color: #999;
 }
 .desc {
   font-size: 28rpx;

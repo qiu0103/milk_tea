@@ -3,6 +3,7 @@ package com.milktea.web.dto;
 import com.milktea.domain.ProductShelfStatus;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -16,6 +17,8 @@ public record AdminProductRequest(
         @Size(max = 2048) String description,
         @Size(max = 1024) String imageUrl,
         @NotNull ProductShelfStatus shelfStatus,
+        @NotNull @Min(0) Integer inventory,
+        @NotNull @Min(0) Integer dailyInventory,
         @Valid List<AdminOptionGroupRequest> optionGroups
 ) {
     public AdminProductRequest {
