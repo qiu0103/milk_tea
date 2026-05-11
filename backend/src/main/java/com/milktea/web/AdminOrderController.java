@@ -19,11 +19,15 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.util.concurrent.locks.ReentrantLock;
 
 @RestController
 @RequestMapping("/api/admin/orders")
 @PreAuthorize("hasRole('ADMIN')")
 public class AdminOrderController {
+
+    /** 单机部署下禁止并发订单导入；多实例需改为分布式锁或异步任务方案 */
+    private static final ReentrantLock ORDER_IMPORT_LOCK = new ReentrantLock();
 
     private final OrderService orderService;
 
@@ -58,10 +62,15 @@ public class AdminOrderController {
         if (file == null || file.isEmpty()) {
             throw ApiException.badRequest("请选择导入文件");
         }
+        if (!ORDER_IMPORT_LOCK.tryLock()) {
+            throw ApiException.conflict("已有订单导入任务进行中，请稍后再试");
+        }
         try {
             return orderService.importOrdersFromSpreadsheetForAdmin(file.getInputStream(), file.getOriginalFilename());
         } catch (IOException e) {
             throw ApiException.badRequest("读取上传文件失败");
+        } finally {
+            ORDER_IMPORT_LOCK.unlock();
         }
     }
 

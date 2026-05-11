@@ -49,8 +49,17 @@
       destroy-on-close
       append-to-body
       :lock-scroll="false"
+      :close-on-click-modal="!importSubmitting"
+      :close-on-press-escape="!importSubmitting"
+      :show-close="!importSubmitting"
+      :before-close="onImportDialogBeforeClose"
       @closed="resetImport"
     >
+      <div
+        class="import-dialog-body"
+        v-loading="importSubmitting"
+        element-loading-text="正在导入订单数据，请勿关闭窗口或重复提交"
+      >
       <p class="import-hint">
         请使用「下载模板」获取 .xlsx，按首行表头填写；也支持 UTF-8 CSV。必填列：<code>username</code>、<code>status</code>、<code>product_id</code>、<code>quantity</code>；可选
         <code>order_group</code>（同值合并为一单）、<code>option_value_ids</code>（逗号分隔）、<code>paid_at</code>、<code>cancelled_at</code>。
@@ -59,10 +68,11 @@
         ref="uploadRef"
         :auto-upload="false"
         :limit="1"
+        :disabled="importSubmitting"
         accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
         :on-change="onImportFileChange"
       >
-        <el-button type="primary">选择文件</el-button>
+        <el-button type="primary" :disabled="importSubmitting">选择文件</el-button>
       </el-upload>
       <div v-if="importResult" class="import-result">
         <p>成功 {{ importResult.successCount }} 笔，失败 {{ importResult.failCount }} 笔。</p>
@@ -72,8 +82,9 @@
           <el-table-column prop="message" label="原因" />
         </el-table>
       </div>
+      </div>
       <template #footer>
-        <el-button @click="importDialog = false">关闭</el-button>
+        <el-button :disabled="importSubmitting" @click="importDialog = false">关闭</el-button>
         <el-button type="primary" :loading="importSubmitting" @click="submitImport">开始导入</el-button>
       </template>
     </el-dialog>
@@ -99,8 +110,18 @@ const importFile = ref(null)
 const uploadRef = ref(null)
 const importResult = ref(null)
 
+const IMPORT_HTTP_TIMEOUT_MS = 30 * 60 * 1000
+
 function onImportFileChange(file) {
   importFile.value = file.raw || null
+}
+
+function onImportDialogBeforeClose(done) {
+  if (importSubmitting.value) {
+    ElMessage.warning('订单正在导入，请稍候')
+    return
+  }
+  done()
 }
 
 function resetImport() {
@@ -134,6 +155,7 @@ async function submitImport() {
     const form = new FormData()
     form.append('file', importFile.value)
     const { data } = await api.post('/admin/orders/import', form, {
+      timeout: IMPORT_HTTP_TIMEOUT_MS,
       transformRequest: [(body, headers) => {
         delete headers['Content-Type']
         return body
@@ -147,7 +169,11 @@ async function submitImport() {
     }
     await load()
   } catch (e) {
-    ElMessage.error(e.message)
+    if (e.status === 409) {
+      ElMessage.warning(e.message || '已有导入任务进行中')
+    } else {
+      ElMessage.error(e.message)
+    }
   } finally {
     importSubmitting.value = false
   }
@@ -212,6 +238,9 @@ onMounted(load)
   margin-bottom: 16px;
   display: flex;
   gap: 8px;
+}
+.import-dialog-body {
+  min-height: 120px;
 }
 .import-hint {
   font-size: 13px;
