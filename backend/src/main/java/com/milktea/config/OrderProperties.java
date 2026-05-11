@@ -22,6 +22,11 @@ public class OrderProperties {
      */
     private int importMaxRows = 2000;
 
+    /**
+     * 导入时每个数据库事务提交的订单数（同批内任意一单失败则整批回退，再对该批逐单重试以归因错误行）。
+     */
+    private int importBatchSize = 100;
+
     public Duration getPendingPaymentTimeout() {
         return pendingPaymentTimeout;
     }
@@ -44,5 +49,13 @@ public class OrderProperties {
 
     public void setImportMaxRows(int importMaxRows) {
         this.importMaxRows = importMaxRows;
+    }
+
+    public int getImportBatchSize() {
+        return importBatchSize;
+    }
+
+    public void setImportBatchSize(int importBatchSize) {
+        this.importBatchSize = importBatchSize;
     }
 }

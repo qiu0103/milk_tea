@@ -40,6 +40,8 @@ milktea:
     cancel-task-interval-ms: 60000
     # 管理端单次导入订单 CSV 最大行数（不含表头）
     import-max-rows: 50000
+    # 导入批量提交：单事务内订单组数（失败则该批逐单重试）
+    import-batch-size: 100
   upload:
     # 可通过环境变量 MILKTEA_UPLOAD_DIR 覆盖（建议使用绝对路径以便运维备份）
     dir: ${MILKTEA_UPLOAD_DIR:./data/uploads}

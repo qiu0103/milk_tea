@@ -1,13 +1,20 @@
 package com.milktea.web;
 
 import com.milktea.security.AuthUser;
+import com.milktea.service.OrderImportJobRegistry;
+import com.milktea.service.OrderImportProgressCallback;
 import com.milktea.service.OrderService;
 import com.milktea.web.dto.OrderDetailDto;
+import com.milktea.web.dto.OrderImportJobAcceptedDto;
+import com.milktea.web.dto.OrderImportJobStatusDto;
 import com.milktea.web.dto.OrderImportResultDto;
 import com.milktea.web.dto.PageResponse;
 import com.milktea.web.error.ApiException;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,21 +25,34 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.util.concurrent.locks.ReentrantLock;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Semaphore;
 
 @RestController
 @RequestMapping("/api/admin/orders")
 @PreAuthorize("hasRole('ADMIN')")
 public class AdminOrderController {
 
-    /** 单机部署下禁止并发订单导入；多实例需改为分布式锁或异步任务方案 */
-    private static final ReentrantLock ORDER_IMPORT_LOCK = new ReentrantLock();
+    /**
+     * 单机部署下禁止并发订单导入；多实例需改为分布式锁或异步任务方案。
+     * 使用 Semaphore：许可在请求线程 acquire，在导入线程 release（ReentrantLock 必须同一线程 unlock）。
+     */
+    private static final Semaphore ORDER_IMPORT_SLOT = new Semaphore(1);
 
     private final OrderService orderService;
+    private final OrderImportJobRegistry orderImportJobRegistry;
+    private final Executor orderImportExecutor;
 
-    public AdminOrderController(OrderService orderService) {
+    public AdminOrderController(
+            OrderService orderService,
+            OrderImportJobRegistry orderImportJobRegistry,
+            @Qualifier("orderImportExecutor") Executor orderImportExecutor
+    ) {
         this.orderService = orderService;
+        this.orderImportJobRegistry = orderImportJobRegistry;
+        this.orderImportExecutor = orderImportExecutor;
     }
 
     @GetMapping
@@ -52,25 +72,61 @@ public class AdminOrderController {
         response.getOutputStream().write(orderService.buildImportTemplateXlsx());
     }
 
+    @GetMapping("/import/jobs/{jobId}")
+    public OrderImportJobStatusDto getImportJob(@PathVariable String jobId) {
+        return orderImportJobRegistry.get(jobId)
+                .orElseThrow(() -> ApiException.notFound("导入任务不存在"));
+    }
+
     @GetMapping("/{id}")
     public OrderDetailDto get(@AuthenticationPrincipal AuthUser user, @PathVariable Long id) {
         return orderService.getOrder(user, id);
     }
 
     @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public OrderImportResultDto importSpreadsheet(@RequestParam("file") MultipartFile file) {
+    public ResponseEntity<OrderImportJobAcceptedDto> importSpreadsheet(@RequestParam("file") MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw ApiException.badRequest("请选择导入文件");
         }
-        if (!ORDER_IMPORT_LOCK.tryLock()) {
+        if (!ORDER_IMPORT_SLOT.tryAcquire()) {
             throw ApiException.conflict("已有订单导入任务进行中，请稍后再试");
         }
         try {
-            return orderService.importOrdersFromSpreadsheetForAdmin(file.getInputStream(), file.getOriginalFilename());
+            byte[] bytes = file.getBytes();
+            String originalFilename = file.getOriginalFilename();
+            String jobId = orderImportJobRegistry.createJob();
+            orderImportExecutor.execute(() -> {
+                try {
+                    OrderImportProgressCallback progress = new OrderImportProgressCallback() {
+                        @Override
+                        public void onTotalsKnown(int totalOrderGroups) {
+                            orderImportJobRegistry.setTotals(jobId, totalOrderGroups);
+                        }
+
+                        @Override
+                        public void onProgress(int processedOrderGroups, int totalOrderGroups) {
+                            orderImportJobRegistry.setProgress(jobId, processedOrderGroups, totalOrderGroups);
+                        }
+                    };
+                    OrderImportResultDto result = orderService.importOrdersFromSpreadsheetForAdmin(
+                            new ByteArrayInputStream(bytes),
+                            originalFilename,
+                            progress
+                    );
+                    orderImportJobRegistry.complete(jobId, result);
+                } catch (Throwable t) {
+                    orderImportJobRegistry.fail(jobId, t);
+                } finally {
+                    ORDER_IMPORT_SLOT.release();
+                }
+            });
+            return ResponseEntity.status(HttpStatus.ACCEPTED).body(new OrderImportJobAcceptedDto(jobId));
         } catch (IOException e) {
+            ORDER_IMPORT_SLOT.release();
             throw ApiException.badRequest("读取上传文件失败");
-        } finally {
-            ORDER_IMPORT_LOCK.unlock();
+        } catch (RuntimeException e) {
+            ORDER_IMPORT_SLOT.release();
+            throw e;
         }
     }
 

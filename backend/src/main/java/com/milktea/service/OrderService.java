@@ -12,11 +12,13 @@ import com.milktea.domain.OrderStatus;
 import com.milktea.domain.Product;
 import com.milktea.domain.ProductOptionGroup;
 import com.milktea.domain.ProductOptionValue;
+import com.milktea.domain.ProductShelfStatus;
 import com.milktea.domain.Role;
 import com.milktea.domain.ShopOrder;
 import com.milktea.domain.User;
 import com.milktea.repository.CartItemRepository;
 import com.milktea.repository.ProductOptionValueRepository;
+import com.milktea.repository.ProductRepository;
 import com.milktea.repository.ShopOrderRepository;
 import com.milktea.repository.UserRepository;
 import com.milktea.security.AuthUser;
@@ -31,12 +33,14 @@ import com.milktea.web.dto.PageResponse;
 import com.milktea.web.dto.PayResultDto;
 import com.milktea.web.dto.TeaCalendarDto;
 import com.milktea.web.error.ApiException;
+import com.alibaba.excel.EasyExcel;
+import com.alibaba.excel.context.AnalysisContext;
+import com.alibaba.excel.exception.ExcelAnalysisException;
+import com.alibaba.excel.event.AnalysisEventListener;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
-import org.apache.poi.ss.usermodel.Cell;
-import org.apache.poi.ss.usermodel.DataFormatter;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -45,7 +49,9 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.hibernate.Hibernate;
 
+import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
@@ -95,13 +101,17 @@ public class OrderService {
     private final ObjectMapper objectMapper;
     private final OrderProperties orderProperties;
     private final UserRepository userRepository;
+    private final ProductRepository productRepository;
     private final TransactionTemplate transactionTemplate;
+    private final TransactionTemplate readOnlyPrefetchTemplate;
+    private final TransactionTemplate importBatchTxTemplate;
 
     public OrderService(
             ShopOrderRepository shopOrderRepository,
             CartItemRepository cartItemRepository,
             ProductService productService,
             ProductOptionValueRepository productOptionValueRepository,
+            ProductRepository productRepository,
             ObjectMapper objectMapper,
             OrderProperties orderProperties,
             UserRepository userRepository,
@@ -111,11 +121,17 @@ public class OrderService {
         this.cartItemRepository = cartItemRepository;
         this.productService = productService;
         this.productOptionValueRepository = productOptionValueRepository;
+        this.productRepository = productRepository;
         this.objectMapper = objectMapper;
         this.orderProperties = orderProperties;
         this.userRepository = userRepository;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.readOnlyPrefetchTemplate = new TransactionTemplate(transactionManager);
+        this.readOnlyPrefetchTemplate.setReadOnly(true);
+        this.readOnlyPrefetchTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
+        this.importBatchTxTemplate = new TransactionTemplate(transactionManager);
+        this.importBatchTxTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
     }
 
     @Transactional
@@ -441,6 +457,17 @@ public class OrderService {
      * 返回订单行快照 JSON（{@link com.milktea.web.dto.OptionSnapshotEntry} 数组），无规格时返回 {@code null}。
      */
     private String buildOptionsSnapshot(Product p, CreateOrderLineRequest lineReq) {
+        return buildOptionsSnapshot(p, lineReq, null);
+    }
+
+    /**
+     * @param preloadedOptionValues 非 null 时使用（导入预加载），为 null 时走仓储查询（普通下单）。
+     */
+    private String buildOptionsSnapshot(
+            Product p,
+            CreateOrderLineRequest lineReq,
+            Map<Long, ProductOptionValue> preloadedOptionValues
+    ) {
         List<ProductOptionGroup> groups = p.getOptionGroups();
         List<Long> submitted = lineReq.selectedOptionValueIds();
 
@@ -455,9 +482,21 @@ public class OrderService {
             throw ApiException.badRequest("请为每个规格栏选择一项");
         }
 
-        List<ProductOptionValue> resolved = productOptionValueRepository.findAllById(submitted);
-        if (resolved.size() != submitted.size()) {
-            throw ApiException.badRequest("包含无效的选项");
+        List<ProductOptionValue> resolved;
+        if (preloadedOptionValues == null) {
+            resolved = productOptionValueRepository.findAllById(submitted);
+            if (resolved.size() != submitted.size()) {
+                throw ApiException.badRequest("包含无效的选项");
+            }
+        } else {
+            resolved = new ArrayList<>(submitted.size());
+            for (Long sid : submitted) {
+                ProductOptionValue v = preloadedOptionValues.get(sid);
+                if (v == null) {
+                    throw ApiException.badRequest("包含无效的选项");
+                }
+                resolved.add(v);
+            }
         }
 
         if (new HashSet<>(submitted).size() != submitted.size()) {
@@ -569,73 +608,149 @@ public class OrderService {
 
     /**
      * 管理端导入订单：支持 .xlsx 与 CSV（UTF-8）；模式 A（真实可售商品），按 username 关联顾客；
-     * 同一 {@code order_group} 多行为一单，留空则每行独立一单。每个分组在独立事务中提交。
+     * 同一 {@code order_group} 多行为一单，留空则每行独立一单。预加载用户/商品，按批提交事务；单批失败则对该批逐单重试以归因错误行。
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public OrderImportResultDto importOrdersFromSpreadsheetForAdmin(InputStream in, String originalFilename) {
-        byte[] raw;
+        return importOrdersFromSpreadsheetForAdmin(in, originalFilename, null);
+    }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public OrderImportResultDto importOrdersFromSpreadsheetForAdmin(
+            InputStream in,
+            String originalFilename,
+            OrderImportProgressCallback progress
+    ) {
         try {
-            raw = in.readAllBytes();
+            BufferedInputStream bin = new BufferedInputStream(in);
+            boolean xlsx = isXlsxFilename(originalFilename);
+            if (!xlsx) {
+                bin.mark(8);
+                xlsx = isZipLeadingBytes(bin);
+                bin.reset();
+            }
+            if (xlsx) {
+                return importOrdersFromXlsxEasyExcel(bin, progress);
+            }
+            byte[] raw = bin.readAllBytes();
+            List<List<String>> table = parseCsvBytesToTable(raw);
+            return importOrdersFromTable(table, progress);
         } catch (IOException e) {
             throw ApiException.badRequest("读取文件失败");
         }
-        List<List<String>> table;
-        if (isXlsx(originalFilename, raw)) {
-            table = parseXlsxToTable(raw);
-        } else {
-            table = parseCsvBytesToTable(raw);
-        }
-        return importOrdersFromTable(table);
     }
 
-    private static boolean isXlsx(String originalFilename, byte[] raw) {
-        if (originalFilename != null && originalFilename.toLowerCase(Locale.ROOT).endsWith(".xlsx")) {
-            return true;
-        }
-        return raw.length >= 4 && raw[0] == 'P' && raw[1] == 'K';
+    private static boolean isXlsxFilename(String originalFilename) {
+        return originalFilename != null && originalFilename.toLowerCase(Locale.ROOT).endsWith(".xlsx");
     }
 
-    private List<List<String>> parseXlsxToTable(byte[] raw) {
-        try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(raw))) {
-            if (wb.getNumberOfSheets() <= 0) {
-                throw ApiException.badRequest("Excel 工作簿无工作表");
+    /**
+     * .xlsx 为 ZIP 包，文件头为 PK。用于无扩展名时嗅探，与旧逻辑一致。
+     */
+    private static boolean isZipLeadingBytes(BufferedInputStream bin) throws IOException {
+        bin.mark(4);
+        byte[] sig = new byte[4];
+        int n = bin.read(sig);
+        bin.reset();
+        if (n < 4) {
+            return false;
+        }
+        return sig[0] == 'P' && sig[1] == 'K';
+    }
+
+    /**
+     * 使用 EasyExcel 事件模型流式读取首张工作表，避免整表载入 XSSFWorkbook DOM。
+     */
+    private OrderImportResultDto importOrdersFromXlsxEasyExcel(InputStream in, OrderImportProgressCallback progress) {
+        List<ImportCsvRow> rows = new ArrayList<>();
+        AnalysisEventListener<Map<Integer, String>> listener = new AnalysisEventListener<>() {
+            private ImportSheetColumns cols;
+
+            @Override
+            public void invokeHeadMap(Map<Integer, String> headMap, AnalysisContext context) {
+                List<String> headerCells = mapIntegerStringToCellList(headMap);
+                if (headerCells.stream().allMatch(String::isBlank)) {
+                    throw ApiException.badRequest("Excel 表头无效");
+                }
+                LinkedHashMap<String, Integer> headerIndex = parseImportHeaderRow(headerCells);
+                cols = ImportSheetColumns.fromHeader(headerIndex);
             }
-            Sheet sheet = wb.getSheetAt(0);
-            DataFormatter fmt = new DataFormatter();
-            List<List<String>> table = new ArrayList<>();
-            for (Row row : sheet) {
-                if (row == null) {
-                    continue;
+
+            @Override
+            public void invoke(Map<Integer, String> data, AnalysisContext context) {
+                if (cols == null) {
+                    throw ApiException.badRequest("Excel 缺少表头");
                 }
-                int last = row.getLastCellNum();
-                if (last <= 0) {
-                    continue;
+                int lineNum = context.readRowHolder().getRowIndex() + 1;
+                int dataMaxCol = data.keySet().stream().mapToInt(Integer::intValue).max().orElse(-1);
+                int spanEnd = Math.max(cols.maxCol(), dataMaxCol);
+                if (spanEnd < 0) {
+                    return;
                 }
-                List<String> cells = new ArrayList<>();
-                for (int cn = 0; cn < last; cn++) {
-                    Cell cell = row.getCell(cn);
-                    cells.add(cell == null ? "" : fmt.formatCellValue(cell).trim());
+                List<String> cells = new ArrayList<>(spanEnd + 1);
+                for (int c = 0; c <= spanEnd; c++) {
+                    String v = data.get(c);
+                    cells.add(v == null ? "" : v.trim());
                 }
                 while (!cells.isEmpty() && cells.get(cells.size() - 1).isBlank()) {
                     cells.remove(cells.size() - 1);
                 }
-                if (cells.stream().allMatch(String::isBlank)) {
-                    continue;
+                // 右侧可选列为空时不能只裁剪到「末列有字」，否则 size < maxCol+1 会与 CSV 填充逻辑不一致并误报列数不足
+                while (cells.size() < cols.maxCol() + 1) {
+                    cells.add("");
                 }
-                table.add(cells);
+                if (cells.isEmpty() || cells.stream().allMatch(String::isBlank)) {
+                    return;
+                }
+                rows.add(parseImportDataRow(cols, lineNum, cells));
+                if (rows.size() > orderProperties.getImportMaxRows()) {
+                    throw ApiException.badRequest("数据行超过上限 " + orderProperties.getImportMaxRows());
+                }
             }
-            if (table.isEmpty()) {
-                throw ApiException.badRequest("Excel 无有效内容");
+
+            @Override
+            public void doAfterAllAnalysed(AnalysisContext context) {
+                if (cols == null) {
+                    throw ApiException.badRequest("Excel 无有效内容");
+                }
             }
-            normalizeTableRowWidths(table);
-            return table;
-        } catch (ApiException e) {
-            throw e;
-        } catch (IOException e) {
-            throw ApiException.badRequest("无法读取 Excel 文件");
-        } catch (RuntimeException e) {
+        };
+        try {
+            EasyExcel.read(in)
+                    .registerReadListener(listener)
+                    .sheet()
+                    .doRead();
+        } catch (ApiException ex) {
+            throw ex;
+        } catch (ExcelAnalysisException e) {
+            rethrowIfCauseIsApiException(e);
             throw ApiException.badRequest("无法解析 Excel，请确认是否为 .xlsx 格式");
+        } catch (RuntimeException e) {
+            rethrowIfCauseIsApiException(e);
+            throw e;
         }
+        return finishImportFromParsedRows(rows, progress);
+    }
+
+    private static void rethrowIfCauseIsApiException(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof ApiException ex) {
+                throw ex;
+            }
+        }
+    }
+
+    private static List<String> mapIntegerStringToCellList(Map<Integer, String> map) {
+        if (map == null || map.isEmpty()) {
+            return new ArrayList<>();
+        }
+        int max = map.keySet().stream().mapToInt(Integer::intValue).max().orElse(-1);
+        List<String> list = new ArrayList<>(max + 1);
+        for (int i = 0; i <= max; i++) {
+            String v = map.get(i);
+            list.add(v == null ? "" : v);
+        }
+        return list;
     }
 
     private List<List<String>> parseCsvBytesToTable(byte[] raw) {
@@ -670,54 +785,56 @@ public class OrderService {
         }
     }
 
-    private OrderImportResultDto importOrdersFromTable(List<List<String>> table) {
+    private OrderImportResultDto importOrdersFromTable(List<List<String>> table, OrderImportProgressCallback progress) {
         LinkedHashMap<String, Integer> headerIndex = parseImportHeaderRow(table.get(0));
-        int iOrderGroup = optionalCol(headerIndex, "order_group");
-        int iUsername = requireCol(headerIndex, "username");
-        int iStatus = requireCol(headerIndex, "status");
-        int iProductId = requireCol(headerIndex, "product_id");
-        int iQty = requireCol(headerIndex, "quantity");
-        int iOpts = optionalCol(headerIndex, "option_value_ids");
-        int iPaid = optionalCol(headerIndex, "paid_at");
-        int iCancelled = optionalCol(headerIndex, "cancelled_at");
-
-        int maxCol = headerIndex.values().stream().mapToInt(Integer::intValue).max().orElse(0);
+        ImportSheetColumns cols = ImportSheetColumns.fromHeader(headerIndex);
         List<ImportCsvRow> rows = new ArrayList<>();
         for (int i = 1; i < table.size(); i++) {
             int lineNum = i + 1;
-            List<String> cells = table.get(i);
-            if (cells.size() <= maxCol) {
-                throw ApiException.badRequest("第 " + lineNum + " 行列数不足（至少 " + (maxCol + 1) + " 列）");
-            }
-            String orderGroup = iOrderGroup < 0 ? "" : cells.get(iOrderGroup);
-            String username = cells.get(iUsername).trim();
-            String statusRaw = cells.get(iStatus).trim();
-            String productIdStr = cells.get(iProductId).trim();
-            String qtyStr = cells.get(iQty).trim();
-            String opts = iOpts < 0 ? "" : cells.get(iOpts);
-            String paidRaw = iPaid < 0 ? "" : cells.get(iPaid);
-            String cancelledRaw = iCancelled < 0 ? "" : cells.get(iCancelled);
-            if (username.isEmpty() || statusRaw.isEmpty() || productIdStr.isEmpty() || qtyStr.isEmpty()) {
-                throw ApiException.badRequest("第 " + lineNum + " 行：username、status、product_id、quantity 不能为空");
-            }
-            long productId;
-            try {
-                productId = Long.parseLong(productIdStr);
-            } catch (NumberFormatException e) {
-                throw ApiException.badRequest("第 " + lineNum + " 行：product_id 无效");
-            }
-            int quantity;
-            try {
-                quantity = Integer.parseInt(qtyStr);
-            } catch (NumberFormatException e) {
-                throw ApiException.badRequest("第 " + lineNum + " 行：quantity 无效");
-            }
-            if (quantity < 1 || quantity > 99) {
-                throw ApiException.badRequest("第 " + lineNum + " 行：quantity 须在 1～99");
-            }
-            rows.add(new ImportCsvRow(lineNum, orderGroup, username, statusRaw, productId, quantity, opts, paidRaw, cancelledRaw));
+            rows.add(parseImportDataRow(cols, lineNum, table.get(i)));
         }
+        return finishImportFromParsedRows(rows, progress);
+    }
 
+    private ImportPrefetchContext prefetchImportEntities(List<ImportCsvRow> rows) {
+        return readOnlyPrefetchTemplate.execute(status -> {
+            Set<String> usernames = rows.stream().map(r -> r.username().trim()).collect(Collectors.toSet());
+            Set<Long> productIds = rows.stream().map(ImportCsvRow::productId).collect(Collectors.toSet());
+            Set<Long> optionIds = new HashSet<>();
+            for (ImportCsvRow r : rows) {
+                optionIds.addAll(parseImportOptionIds(r.optionValueIdsRaw()));
+            }
+
+            Map<String, User> usersByUsername = usernames.isEmpty()
+                    ? Map.of()
+                    : userRepository.findByUsernameIn(usernames).stream()
+                            .collect(Collectors.toMap(User::getUsername, u -> u, (a, b) -> a));
+
+            Map<Long, Product> productsById = productIds.isEmpty()
+                    ? new HashMap<>()
+                    : productRepository.findByIdInAndDeletedFalseAndShelfStatus(productIds, ProductShelfStatus.ON_SHELF)
+                            .stream()
+                            .collect(Collectors.toMap(Product::getId, p -> p));
+
+            Map<Long, ProductOptionValue> optionById = new HashMap<>();
+            if (!optionIds.isEmpty()) {
+                for (ProductOptionValue v : productOptionValueRepository.findAllByIdsWithGraph(optionIds)) {
+                    optionById.put(v.getId(), v);
+                }
+            }
+
+            for (Product p : productsById.values()) {
+                Hibernate.initialize(p.getOptionGroups());
+                for (ProductOptionGroup g : p.getOptionGroups()) {
+                    Hibernate.initialize(g.getValues());
+                }
+            }
+
+            return new ImportPrefetchContext(usersByUsername, productsById, optionById);
+        });
+    }
+
+    private OrderImportResultDto finishImportFromParsedRows(List<ImportCsvRow> rows, OrderImportProgressCallback progress) {
         if (rows.size() > orderProperties.getImportMaxRows()) {
             throw ApiException.badRequest("数据行超过上限 " + orderProperties.getImportMaxRows());
         }
@@ -731,23 +848,118 @@ public class OrderService {
             g.sort(Comparator.comparingInt(ImportCsvRow::lineNumber));
         }
 
+        List<List<ImportCsvRow>> groupList = new ArrayList<>(groups.values());
+        int totalGroups = groupList.size();
+        if (progress != null) {
+            progress.onTotalsKnown(totalGroups);
+        }
+
+        ImportPrefetchContext ctx = prefetchImportEntities(rows);
+
         List<OrderImportErrorDto> errors = new ArrayList<>();
         int success = 0;
-        for (List<ImportCsvRow> group : groups.values()) {
-            int firstRow = group.get(0).lineNumber();
+        int batchSize = Math.max(1, orderProperties.getImportBatchSize());
+        int cumulativeHandled = 0;
+
+        for (int i = 0; i < groupList.size(); i += batchSize) {
+            int end = Math.min(i + batchSize, groupList.size());
+            List<List<ImportCsvRow>> chunk = new ArrayList<>(groupList.subList(i, end));
             try {
-                ensureGroupFieldConsistency(group);
-                transactionTemplate.executeWithoutResult(status -> persistImportedOrderGroup(group));
-                success++;
-            } catch (ApiException ex) {
-                errors.add(new OrderImportErrorDto(firstRow, ex.getMessage()));
-            } catch (RuntimeException ex) {
-                String msg = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
-                errors.add(new OrderImportErrorDto(firstRow, msg));
+                importBatchTxTemplate.executeWithoutResult(status -> {
+                    for (List<ImportCsvRow> group : chunk) {
+                        ensureGroupFieldConsistency(group);
+                        persistImportedOrderGroup(group, ctx);
+                    }
+                });
+                success += chunk.size();
+            } catch (RuntimeException batchEx) {
+                for (List<ImportCsvRow> group : chunk) {
+                    int firstRow = group.get(0).lineNumber();
+                    try {
+                        ensureGroupFieldConsistency(group);
+                        transactionTemplate.executeWithoutResult(status -> persistImportedOrderGroup(group, ctx));
+                        success++;
+                    } catch (ApiException ex) {
+                        errors.add(new OrderImportErrorDto(firstRow, ex.getMessage()));
+                    } catch (RuntimeException ex) {
+                        String msg = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
+                        errors.add(new OrderImportErrorDto(firstRow, msg));
+                    }
+                    cumulativeHandled++;
+                    if (progress != null) {
+                        progress.onProgress(cumulativeHandled, totalGroups);
+                    }
+                }
+                continue;
+            }
+            cumulativeHandled += chunk.size();
+            if (progress != null) {
+                progress.onProgress(cumulativeHandled, totalGroups);
             }
         }
+
         String completedAt = DISPLAY_TIME.format(Instant.now());
         return new OrderImportResultDto(success, errors.size(), errors, completedAt);
+    }
+
+    private static ImportCsvRow parseImportDataRow(ImportSheetColumns cols, int lineNum, List<String> cells) {
+        List<String> row = new ArrayList<>(cells);
+        if (row.size() <= cols.maxCol()) {
+            throw ApiException.badRequest("第 " + lineNum + " 行列数不足（至少 " + (cols.maxCol() + 1) + " 列）");
+        }
+        String orderGroup = cols.iOrderGroup() < 0 ? "" : row.get(cols.iOrderGroup());
+        String username = row.get(cols.iUsername()).trim();
+        String statusRaw = row.get(cols.iStatus()).trim();
+        String productIdStr = row.get(cols.iProductId()).trim();
+        String qtyStr = row.get(cols.iQty()).trim();
+        String opts = cols.iOpts() < 0 ? "" : row.get(cols.iOpts());
+        String paidRaw = cols.iPaid() < 0 ? "" : row.get(cols.iPaid());
+        String cancelledRaw = cols.iCancelled() < 0 ? "" : row.get(cols.iCancelled());
+        if (username.isEmpty() || statusRaw.isEmpty() || productIdStr.isEmpty() || qtyStr.isEmpty()) {
+            throw ApiException.badRequest("第 " + lineNum + " 行：username、status、product_id、quantity 不能为空");
+        }
+        long productId;
+        try {
+            productId = Long.parseLong(productIdStr);
+        } catch (NumberFormatException e) {
+            throw ApiException.badRequest("第 " + lineNum + " 行：product_id 无效");
+        }
+        int quantity;
+        try {
+            quantity = Integer.parseInt(qtyStr);
+        } catch (NumberFormatException e) {
+            throw ApiException.badRequest("第 " + lineNum + " 行：quantity 无效");
+        }
+        if (quantity < 1 || quantity > 99) {
+            throw ApiException.badRequest("第 " + lineNum + " 行：quantity 须在 1～99");
+        }
+        return new ImportCsvRow(lineNum, orderGroup, username, statusRaw, productId, quantity, opts, paidRaw, cancelledRaw);
+    }
+
+    private record ImportSheetColumns(
+            int iOrderGroup,
+            int iUsername,
+            int iStatus,
+            int iProductId,
+            int iQty,
+            int iOpts,
+            int iPaid,
+            int iCancelled,
+            int maxCol
+    ) {
+        private static ImportSheetColumns fromHeader(LinkedHashMap<String, Integer> headerIndex) {
+            return new ImportSheetColumns(
+                    optionalCol(headerIndex, "order_group"),
+                    requireCol(headerIndex, "username"),
+                    requireCol(headerIndex, "status"),
+                    requireCol(headerIndex, "product_id"),
+                    requireCol(headerIndex, "quantity"),
+                    optionalCol(headerIndex, "option_value_ids"),
+                    optionalCol(headerIndex, "paid_at"),
+                    optionalCol(headerIndex, "cancelled_at"),
+                    headerIndex.values().stream().mapToInt(Integer::intValue).max().orElse(0)
+            );
+        }
     }
 
     private void ensureGroupFieldConsistency(List<ImportCsvRow> lines) {
@@ -768,7 +980,7 @@ public class OrderService {
         }
     }
 
-    private void persistImportedOrderGroup(List<ImportCsvRow> lines) {
+    private void persistImportedOrderGroup(List<ImportCsvRow> lines, ImportPrefetchContext ctx) {
         ImportCsvRow head = lines.get(0);
         OrderStatus target;
         try {
@@ -777,8 +989,10 @@ public class OrderService {
             throw ApiException.badRequest("无效的状态： " + head.statusRaw());
         }
 
-        User user = userRepository.findByUsername(head.username().trim())
-                .orElseThrow(() -> ApiException.badRequest("用户不存在：" + head.username()));
+        User user = ctx.usersByUsername().get(head.username().trim());
+        if (user == null) {
+            throw ApiException.badRequest("用户不存在：" + head.username());
+        }
         if (user.getRole() != Role.CUSTOMER) {
             throw ApiException.badRequest("仅可为顾客账号导入订单：" + head.username());
         }
@@ -795,7 +1009,10 @@ public class OrderService {
         for (ImportCsvRow r : lines) {
             CreateOrderLineRequest lineReq = new CreateOrderLineRequest(
                     r.productId(), r.quantity(), parseImportOptionIds(r.optionValueIdsRaw()));
-            Product p = productService.getSellableProductOrThrow(lineReq.productId());
+            Product p = ctx.productsById().get(lineReq.productId());
+            if (p == null) {
+                throw ApiException.notFound("商品不可售");
+            }
             BigDecimal lineTotal = p.getPrice().multiply(BigDecimal.valueOf(lineReq.quantity()));
             total = total.add(lineTotal);
             OrderItem line = new OrderItem();
@@ -804,11 +1021,10 @@ public class OrderService {
             line.setUnitPriceSnapshot(p.getPrice());
             line.setQuantity(lineReq.quantity());
             line.setLineTotal(lineTotal);
-            line.setOptionsSnapshot(buildOptionsSnapshot(p, lineReq));
+            line.setOptionsSnapshot(buildOptionsSnapshot(p, lineReq, ctx.optionValuesById()));
             order.addItem(line);
         }
         order.setTotalAmount(total);
-        shopOrderRepository.save(order);
         applyImportedFinalStatus(order, target, paidAt, cancelledAt);
         shopOrderRepository.save(order);
     }
@@ -949,6 +1165,13 @@ public class OrderService {
         }
         out.add(cur.toString());
         return out;
+    }
+
+    private record ImportPrefetchContext(
+            Map<String, User> usersByUsername,
+            Map<Long, Product> productsById,
+            Map<Long, ProductOptionValue> optionValuesById
+    ) {
     }
 
     private record ImportCsvRow(

@@ -58,7 +58,7 @@
       <div
         class="import-dialog-body"
         v-loading="importSubmitting"
-        element-loading-text="正在导入订单数据，请勿关闭窗口或重复提交"
+        :element-loading-text="importProgressText"
       >
       <p class="import-hint">
         请使用「下载模板」获取 .xlsx，按首行表头填写；也支持 UTF-8 CSV。必填列：<code>username</code>、<code>status</code>、<code>product_id</code>、<code>quantity</code>；可选
@@ -110,7 +110,10 @@ const importFile = ref(null)
 const uploadRef = ref(null)
 const importResult = ref(null)
 
-const IMPORT_HTTP_TIMEOUT_MS = 30 * 60 * 1000
+const importProgressText = ref('正在导入订单数据，请勿关闭窗口或重复提交')
+
+const POLL_INTERVAL_MS = 1000
+const POLL_DEADLINE_MS = 30 * 60 * 1000
 
 function onImportFileChange(file) {
   importFile.value = file.raw || null
@@ -125,9 +128,8 @@ function onImportDialogBeforeClose(done) {
 }
 
 function resetImport() {
-  importFile.value = null
-  importResult.value = null
-  uploadRef.value?.clearFiles()
+  importProgressText.value = '正在导入订单数据，请勿关闭窗口或重复提交'
+
 }
 
 async function downloadTemplate() {
@@ -151,23 +153,50 @@ async function submitImport() {
   }
   importSubmitting.value = true
   importResult.value = null
+  importProgressText.value = '正在提交导入任务…'
   try {
     const form = new FormData()
     form.append('file', importFile.value)
-    const { data } = await api.post('/admin/orders/import', form, {
-      timeout: IMPORT_HTTP_TIMEOUT_MS,
+    const { data: accepted } = await api.post('/admin/orders/import', form, {
+      timeout: 120000,
       transformRequest: [(body, headers) => {
         delete headers['Content-Type']
         return body
       }]
     })
-    importResult.value = data
-    if (data.failCount === 0) {
-      ElMessage.success(`导入完成，成功 ${data.successCount} 笔`)
-    } else {
-      ElMessage.warning(`部分失败：成功 ${data.successCount}，失败 ${data.failCount}`)
+    const jobId = accepted.jobId
+    if (!jobId) {
+      throw new Error('服务器未返回任务编号')
     }
-    await load()
+    const deadline = Date.now() + POLL_DEADLINE_MS
+    let lastStatus = null
+    while (Date.now() < deadline) {
+      const { data } = await api.get(`/admin/orders/import/jobs/${jobId}`, { timeout: 30000 })
+      lastStatus = data
+      if (data.totalOrderGroups > 0) {
+        importProgressText.value = `正在导入 ${data.processedOrderGroups} / ${data.totalOrderGroups} 单…`
+      } else {
+        importProgressText.value = '正在解析并导入，请稍候…'
+      }
+      if (data.status === 'COMPLETED' && data.result) {
+        importResult.value = data.result
+        if (data.result.failCount === 0) {
+          ElMessage.success(`导入完成，成功 ${data.result.successCount} 笔`)
+        } else {
+          ElMessage.warning(`部分失败：成功 ${data.result.successCount}，失败 ${data.result.failCount}`)
+        }
+        await load()
+        return
+      }
+      if (data.status === 'FAILED') {
+        ElMessage.error(data.errorMessage || '导入失败')
+        return
+      }
+      await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS))
+    }
+    if (lastStatus?.status === 'RUNNING') {
+      ElMessage.error('等待结果超时，若数据量大请稍后刷新订单列表确认是否已入库')
+    }
   } catch (e) {
     if (e.status === 409) {
       ElMessage.warning(e.message || '已有导入任务进行中')

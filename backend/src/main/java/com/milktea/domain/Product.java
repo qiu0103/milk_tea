@@ -11,6 +11,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.BatchSize;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -51,6 +52,7 @@ public class Product {
     private Instant updatedAt = Instant.now();
 
     /** 管理端配置的规格栏及选项；保存商品时整体替换。 */
+    @BatchSize(size = 64)
     @OneToMany(mappedBy = "product", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("sortOrder ASC, id ASC")
     private List<ProductOptionGroup> optionGroups = new ArrayList<>();
