@@ -30,8 +30,10 @@
     </button>
     <button
       v-if="order.canCancelAfterPay"
-      type="warn"
+      type="default"
+      plain
       class="cancel-pay"
+      hover-class="cancel-pay-hover"
       :loading="cancelling"
       @click="cancelAfterPay"
     >
@@ -202,7 +204,22 @@ async function cancelAfterPay() {
   color: #aaa;
 }
 .cancel-pay {
-  margin-top: 24rpx;
-  border-radius: 999rpx;
+  margin-top: 40rpx;
+  max-width: 420rpx;
+  margin-left: auto;
+  margin-right: auto;
+  padding: 0 20rpx;
+  height: auto;
+  min-height: 64rpx;
+  line-height: 64rpx;
+  font-size: 26rpx;
+  font-weight: 400;
+  color: #8c8c8c !important;
+  border-color: #d9d9d9 !important;
+  background-color: transparent !important;
+  border-radius: 8rpx;
+}
+.cancel-pay-hover {
+  opacity: 0.75;
 }
 </style>
