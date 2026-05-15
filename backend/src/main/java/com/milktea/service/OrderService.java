@@ -101,7 +101,7 @@ public class OrderService {
         }
         int updated = userRepository.incrementPointsById(userId, delta);
         if (updated != 1) {
-            throw new IllegalStateException("用户积分更新失败");
+            throw ApiException.pointsUpdateFailed("用户积分更新失败");
         }
     }
 
@@ -352,14 +352,27 @@ public class OrderService {
         if (order.getStatus() != OrderStatus.PENDING_PAYMENT) {
             throw ApiException.conflict("订单状态不可支付");
         }
+        int earned = pointsFromOrderTotal(order.getTotalAmount());
         Instant now = Instant.now();
-        order.setStatus(OrderStatus.PAID);
-        order.setPaidAt(now);
-        order.setUpdatedAt(now);
-        shopOrderRepository.save(order);
-        markCartItemsPaidForOrder(order.getId());
-        adjustUserPointsOrThrow(order.getUserId(), pointsFromOrderTotal(order.getTotalAmount()));
-        return new PayResultDto(order.getId(), order.getOrderNo(), order.getStatus().name(), false);
+        int rows = shopOrderRepository.markPaidIfStillPending(
+                orderId,
+                user.id(),
+                OrderStatus.PENDING_PAYMENT,
+                OrderStatus.PAID,
+                now,
+                now
+        );
+        if (rows == 0) {
+            ShopOrder fresh = shopOrderRepository.findByIdAndUserId(orderId, user.id())
+                    .orElseThrow(() -> ApiException.forbidden("不可操作他人订单"));
+            if (fresh.getStatus() == OrderStatus.PAID) {
+                return new PayResultDto(fresh.getId(), fresh.getOrderNo(), fresh.getStatus().name(), true);
+            }
+            throw ApiException.conflict("订单状态不可支付");
+        }
+        markCartItemsPaidForOrder(orderId);
+        adjustUserPointsOrThrow(order.getUserId(), earned);
+        return new PayResultDto(order.getId(), order.getOrderNo(), OrderStatus.PAID.name(), false);
     }
 
     /**
@@ -387,15 +400,31 @@ public class OrderService {
         if (!now.isBefore(deadline)) {
             throw ApiException.conflict("已超过支付后退单时限");
         }
-        adjustUserPointsOrThrow(order.getUserId(), -pointsFromOrderTotal(order.getTotalAmount()));
-        productInventoryService.releaseForOrderLines(order.getItems());
-        order.setStatus(OrderStatus.USER_CANCELLED_AFTER_PAY);
-        order.setCancelledAt(now);
-        order.setCancelReason(OrderCancelReason.USER_PAY_WINDOW);
-        order.setUpdatedAt(now);
-        revertPaidCartItemsAfterUserCancelledPaidOrder(order.getId());
-        shopOrderRepository.save(order);
-        return toDetail(order);
+        List<OrderItem> lines = order.getItems().stream().toList();
+        int earned = pointsFromOrderTotal(order.getTotalAmount());
+        int rows = shopOrderRepository.markUserCancelledAfterPayIfStillPaid(
+                orderId,
+                user.id(),
+                OrderStatus.PAID,
+                OrderStatus.USER_CANCELLED_AFTER_PAY,
+                now,
+                OrderCancelReason.USER_PAY_WINDOW,
+                now
+        );
+        if (rows == 0) {
+            ShopOrder fresh = shopOrderRepository.findByIdAndUserId(orderId, user.id())
+                    .orElseThrow(() -> ApiException.forbidden("不可操作他人订单"));
+            if (fresh.getStatus() == OrderStatus.USER_CANCELLED_AFTER_PAY) {
+                return toDetail(fresh);
+            }
+            throw ApiException.conflict("当前订单状态不可退单");
+        }
+        adjustUserPointsOrThrow(order.getUserId(), -earned);
+        productInventoryService.releaseForOrderLines(lines);
+        revertPaidCartItemsAfterUserCancelledPaidOrder(orderId);
+        ShopOrder result = shopOrderRepository.findByIdAndUserId(orderId, user.id())
+                .orElseThrow(() -> ApiException.forbidden("不可操作他人订单"));
+        return toDetail(result);
     }
 
     /**

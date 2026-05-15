@@ -40,4 +40,9 @@ public class ApiException extends RuntimeException {
     public static ApiException insufficientInventory(String message) {
         return new ApiException(HttpStatus.CONFLICT, "INSUFFICIENT_INVENTORY", message);
     }
+
+    /** 积分原子更新影响行数异常（如用户行缺失）；返回统一 JSON，便于客户端展示。 */
+    public static ApiException pointsUpdateFailed(String message) {
+        return new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "POINTS_UPDATE_FAILED", message);
+    }
 }

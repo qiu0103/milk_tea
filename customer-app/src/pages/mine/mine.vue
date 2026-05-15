@@ -111,6 +111,8 @@ async function loadMyPoints() {
     const data = await request({ url: '/customer/me' })
     if (typeof data.points === 'number') {
       totalPoints.value = data.points
+    } else {
+      uni.showToast({ title: '积分数据异常', icon: 'none' })
     }
   } catch (e) {
     uni.showToast({ title: e.message || '积分加载失败', icon: 'none' })
