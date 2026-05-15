@@ -2,6 +2,7 @@
   <view class="page">
     <view class="hero">
       <text class="greet">你好，{{ username }}</text>
+      <text class="sub points">积分：{{ totalPoints }}</text>
       <text class="sub">奶茶日历根据已支付订单点亮当天</text>
     </view>
 
@@ -47,6 +48,7 @@ import { onShow } from '@dcloudio/uni-app'
 import { request, clearAuth } from '../../utils/request'
 
 const username = ref('顾客')
+const totalPoints = ref(0)
 const viewYear = ref(0)
 const viewMonth = ref(1)
 const litDays = ref(new Set())
@@ -101,6 +103,17 @@ function ensureViewMonth() {
     const d = new Date()
     viewYear.value = d.getFullYear()
     viewMonth.value = d.getMonth() + 1
+  }
+}
+
+async function loadMyPoints() {
+  try {
+    const data = await request({ url: '/customer/me' })
+    if (typeof data.points === 'number') {
+      totalPoints.value = data.points
+    }
+  } catch (e) {
+    uni.showToast({ title: e.message || '积分加载失败', icon: 'none' })
   }
 }
 
@@ -162,7 +175,7 @@ onShow(async () => {
     }
   }
   ensureViewMonth()
-  await loadCalendar()
+  await Promise.all([loadMyPoints(), loadCalendar()])
 })
 </script>
 
@@ -185,6 +198,10 @@ onShow(async () => {
   margin-top: 12rpx;
   font-size: 24rpx;
   color: #888;
+}
+.sub.points {
+  color: #c97a3c;
+  font-weight: 600;
 }
 .card {
   background: #fff;

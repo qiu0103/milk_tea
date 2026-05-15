@@ -3,7 +3,9 @@ package com.milktea.service;
 import com.milktea.domain.Role;
 import com.milktea.domain.User;
 import com.milktea.repository.UserRepository;
+import com.milktea.security.AuthUser;
 import com.milktea.security.JwtService;
+import com.milktea.web.dto.CustomerMeDto;
 import com.milktea.web.dto.LoginRequest;
 import com.milktea.web.dto.LoginResponse;
 import com.milktea.web.dto.RegisterRequest;
@@ -48,5 +50,12 @@ public class AuthService {
         String token = jwtService.createToken(u.getId(), u.getUsername(), u.getRole().name());
         UserBriefDto brief = new UserBriefDto(u.getId(), u.getUsername(), u.getRole().name());
         return new LoginResponse(token, brief);
+    }
+
+    @Transactional(readOnly = true)
+    public CustomerMeDto getCustomerMe(AuthUser auth) {
+        User u = userRepository.findById(auth.id())
+                .orElseThrow(() -> ApiException.notFound("用户不存在"));
+        return new CustomerMeDto(u.getUsername(), u.getRole().name(), u.getPoints());
     }
 }

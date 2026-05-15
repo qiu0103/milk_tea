@@ -32,6 +32,10 @@ public class User {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
+    /** 消费积分余额（发放/扣回见 OrderService）。 */
+    @Column(nullable = false)
+    private int points = 0;
+
     public Long getId() {
         return id;
     }
@@ -70,5 +74,13 @@ public class User {
 
     public void setCreatedAt(Instant createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public int getPoints() {
+        return points;
+    }
+
+    public void setPoints(int points) {
+        this.points = points;
     }
 }

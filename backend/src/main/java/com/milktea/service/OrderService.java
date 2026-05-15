@@ -59,6 +59,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.YearMonth;
@@ -85,6 +86,24 @@ import java.util.stream.Collectors;
 @Service
 @Transactional(readOnly = true)
 public class OrderService {
+
+    /** 应付总额 → 积分：向零截断（正金额同 floor），与《消费积分》规格一致。 */
+    private static int pointsFromOrderTotal(BigDecimal totalAmount) {
+        if (totalAmount == null) {
+            return 0;
+        }
+        return totalAmount.setScale(0, RoundingMode.DOWN).intValue();
+    }
+
+    private void adjustUserPointsOrThrow(Long userId, int delta) {
+        if (delta == 0) {
+            return;
+        }
+        int updated = userRepository.incrementPointsById(userId, delta);
+        if (updated != 1) {
+            throw new IllegalStateException("用户积分更新失败");
+        }
+    }
 
     /** 与数据源 {@code serverTimezone} 一致，用于向用户展示订单时间。 */
     private static final ZoneId DISPLAY_ZONE = ZoneId.of("Asia/Shanghai");
@@ -339,6 +358,7 @@ public class OrderService {
         order.setUpdatedAt(now);
         shopOrderRepository.save(order);
         markCartItemsPaidForOrder(order.getId());
+        adjustUserPointsOrThrow(order.getUserId(), pointsFromOrderTotal(order.getTotalAmount()));
         return new PayResultDto(order.getId(), order.getOrderNo(), order.getStatus().name(), false);
     }
 
@@ -367,6 +387,7 @@ public class OrderService {
         if (!now.isBefore(deadline)) {
             throw ApiException.conflict("已超过支付后退单时限");
         }
+        adjustUserPointsOrThrow(order.getUserId(), -pointsFromOrderTotal(order.getTotalAmount()));
         productInventoryService.releaseForOrderLines(order.getItems());
         order.setStatus(OrderStatus.USER_CANCELLED_AFTER_PAY);
         order.setCancelledAt(now);
