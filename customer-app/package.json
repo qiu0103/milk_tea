@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev:h5": "uni",
-    "build:h5": "uni build"
+    "dev:h5": "node ./node_modules/@dcloudio/vite-plugin-uni/bin/uni.js",
+    "build:h5": "node ./node_modules/@dcloudio/vite-plugin-uni/bin/uni.js build"
   },
   "dependencies": {
     "@dcloudio/uni-app": "3.0.0-4080420251103001",

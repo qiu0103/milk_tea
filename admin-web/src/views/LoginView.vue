@@ -30,9 +30,15 @@ const password = ref('')
 const loading = ref(false)
 
 async function onSubmit() {
+  const u = username.value.trim()
+  const p = password.value.trim()
+  if (!u || !p) {
+    ElMessage.warning('请输入用户名和密码')
+    return
+  }
   loading.value = true
   try {
-    await auth.login(username.value, password.value)
+    await auth.login(u, p)
     ElMessage.success('登录成功')
     const redirect = route.query.redirect || '/products'
     router.replace(redirect)

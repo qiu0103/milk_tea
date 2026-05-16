@@ -8,7 +8,10 @@ spring:
   datasource:
     url: jdbc:mysql://127.0.0.1:3306/milk_tea?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
     username: root
-    password: 
+    password:
+#    url: jdbc:mysql://159.75.123.224:3306/milk_tea?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+#    username: qiu
+#    password: PY5D3pbTeRJZ8ZCh
     driver-class-name: com.mysql.cj.jdbc.Driver
   jpa:
     hibernate:
@@ -54,6 +57,7 @@ milktea:
     dir: ${MILKTEA_UPLOAD_DIR:./data/uploads}
   jwt:
     secret: ${MILKTEA_JWT_SECRET:change-this-secret-to-at-least-256-bits-for-production-use-openssl-rand}
+#    secret: 6X6iyKpynUvQhbcWt4cfNbwl3XORP3wL1CEyAfXgE6f/1PuV2cxPSDBp/Ygd1ceC
     expiration-ms: 86400000
 
 springdoc:
