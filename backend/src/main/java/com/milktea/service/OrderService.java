@@ -12,6 +12,7 @@ import com.milktea.domain.OrderStatus;
 import com.milktea.domain.Product;
 import com.milktea.domain.ProductOptionGroup;
 import com.milktea.domain.ProductOptionValue;
+import com.milktea.domain.PointChangeType;
 import com.milktea.domain.ProductShelfStatus;
 import com.milktea.domain.Role;
 import com.milktea.domain.ShopOrder;
@@ -94,14 +95,13 @@ public class OrderService {
         return totalAmount.setScale(0, RoundingMode.DOWN).intValue();
     }
 
-    private void adjustUserPointsOrThrow(Long userId, int delta) {
+    private void adjustUserPointsOrThrow(Long userId, int delta, String orderNo) {
         if (delta == 0) {
             return;
         }
-        int updated = userRepository.incrementPointsById(userId, delta);
-        if (updated != 1) {
-            throw ApiException.pointsUpdateFailed("用户积分更新失败");
-        }
+        PointChangeType type = delta > 0 ? PointChangeType.EARN : PointChangeType.DEDUCT;
+        String remark = delta > 0 ? "订单支付积分" : "支付后退单扣回积分";
+        userPointService.adjustPointsAndLog(userId, delta, type, orderNo, remark);
     }
 
     /** 与数据源 {@code serverTimezone} 一致，用于向用户展示订单时间。 */
@@ -124,6 +124,7 @@ public class OrderService {
     private final TransactionTemplate readOnlyPrefetchTemplate;
     private final TransactionTemplate importBatchTxTemplate;
     private final ProductInventoryService productInventoryService;
+    private final UserPointService userPointService;
 
     public OrderService(
             ShopOrderRepository shopOrderRepository,
@@ -135,7 +136,8 @@ public class OrderService {
             OrderProperties orderProperties,
             UserRepository userRepository,
             PlatformTransactionManager transactionManager,
-            ProductInventoryService productInventoryService
+            ProductInventoryService productInventoryService,
+            UserPointService userPointService
     ) {
         this.shopOrderRepository = shopOrderRepository;
         this.cartItemRepository = cartItemRepository;
@@ -153,6 +155,7 @@ public class OrderService {
         this.importBatchTxTemplate = new TransactionTemplate(transactionManager);
         this.importBatchTxTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
         this.productInventoryService = productInventoryService;
+        this.userPointService = userPointService;
     }
 
     @Transactional
@@ -428,7 +431,7 @@ public class OrderService {
             throw ApiException.conflict("订单状态不可支付");
         }
         markCartItemsPaidForOrder(orderId);
-        adjustUserPointsOrThrow(order.getUserId(), earned);
+        adjustUserPointsOrThrow(order.getUserId(), earned, order.getOrderNo());
         return new PayResultDto(order.getId(), order.getOrderNo(), OrderStatus.PAID.name(), false);
     }
 
@@ -476,7 +479,7 @@ public class OrderService {
             }
             throw ApiException.conflict("当前订单状态不可退单");
         }
-        adjustUserPointsOrThrow(order.getUserId(), -earned);
+        adjustUserPointsOrThrow(order.getUserId(), -earned, order.getOrderNo());
         productInventoryService.releaseForOrderLines(lines);
         revertPaidCartItemsAfterUserCancelledPaidOrder(orderId);
         ShopOrder result = shopOrderRepository.findByIdAndUserId(orderId, user.id())

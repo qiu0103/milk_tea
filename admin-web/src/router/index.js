@@ -9,6 +9,7 @@ const routes = [
     children: [
       { path: '', redirect: '/products' },
       { path: 'products', name: 'products', component: () => import('../views/ProductsView.vue') },
+      { path: 'coupons', name: 'coupons', component: () => import('../views/CouponsView.vue') },
       { path: 'orders', name: 'orders', component: () => import('../views/OrdersView.vue') }
     ]
   }

@@ -35,6 +35,18 @@
     {
       "path": "pages/orders/orders",
       "style": { "navigationBarTitleText": "我的订单" }
+    },
+    {
+      "path": "pages/points-mall/points-mall",
+      "style": { "navigationBarTitleText": "积分商城" }
+    },
+    {
+      "path": "pages/points-log/points-log",
+      "style": { "navigationBarTitleText": "积分明细" }
+    },
+    {
+      "path": "pages/exchange-history/exchange-history",
+      "style": { "navigationBarTitleText": "兑换记录" }
     }
   ],
   "tabBar": {

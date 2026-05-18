@@ -1,0 +1,29 @@
+package com.milktea.repository;
+
+import com.milktea.domain.UserPoint;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.time.Instant;
+
+public interface UserPointRepository extends JpaRepository<UserPoint, Long> {
+
+    /**
+     * 原子增减积分：{@code delta} 为负时要求余额足够，否则影响行数为 0。
+     */
+    @Modifying(clearAutomatically = true)
+    @Query("""
+            UPDATE UserPoint u
+            SET u.totalPoints = u.totalPoints + :delta,
+                u.updatedAt = :now
+            WHERE u.userId = :userId
+              AND (:delta >= 0 OR u.totalPoints + :delta >= 0)
+            """)
+    int adjustByDelta(
+            @Param("userId") Long userId,
+            @Param("delta") int delta,
+            @Param("now") Instant now
+    );
+}

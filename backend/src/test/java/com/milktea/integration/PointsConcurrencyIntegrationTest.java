@@ -6,9 +6,14 @@ import com.milktea.domain.Product;
 import com.milktea.domain.ProductShelfStatus;
 import com.milktea.domain.Role;
 import com.milktea.domain.User;
+import com.milktea.domain.UserPoint;
 import com.milktea.repository.CartItemRepository;
+import com.milktea.repository.PointsExchangeRepository;
 import com.milktea.repository.ProductRepository;
 import com.milktea.repository.ShopOrderRepository;
+import com.milktea.repository.UserCouponRepository;
+import com.milktea.repository.UserPointLogRepository;
+import com.milktea.repository.UserPointRepository;
 import com.milktea.repository.UserRepository;
 import com.milktea.security.AuthUser;
 import com.milktea.service.OrderService;
@@ -62,6 +67,18 @@ class PointsConcurrencyIntegrationTest {
     @Autowired
     private CartItemRepository cartItemRepository;
 
+    @Autowired
+    private UserPointRepository userPointRepository;
+
+    @Autowired
+    private UserPointLogRepository userPointLogRepository;
+
+    @Autowired
+    private UserCouponRepository userCouponRepository;
+
+    @Autowired
+    private PointsExchangeRepository pointsExchangeRepository;
+
     private User customer;
     private Product product;
     private AuthUser auth;
@@ -74,6 +91,10 @@ class PointsConcurrencyIntegrationTest {
     void setUp() {
         cartItemRepository.deleteAll();
         shopOrderRepository.deleteAll();
+        pointsExchangeRepository.deleteAll();
+        userCouponRepository.deleteAll();
+        userPointLogRepository.deleteAll();
+        userPointRepository.deleteAll();
         userRepository.deleteAll();
         productRepository.deleteAll();
 
@@ -111,11 +132,11 @@ class PointsConcurrencyIntegrationTest {
             orderIds.add(orderService.createOrder(auth, req).id());
         }
 
-        assertEquals(0, userRepository.findById(customer.getId()).orElseThrow().getPoints());
+        assertEquals(0, totalPointsOf(customer.getId()));
 
         payAllSameTime(auth, orderIds);
 
-        assertEquals(n * POINTS_PER_ORDER, userRepository.findById(customer.getId()).orElseThrow().getPoints());
+        assertEquals(n * POINTS_PER_ORDER, totalPointsOf(customer.getId()));
         for (Long id : orderIds) {
             assertEquals(OrderStatus.PAID, shopOrderRepository.findById(id).orElseThrow().getStatus());
         }
@@ -151,7 +172,7 @@ class PointsConcurrencyIntegrationTest {
         pool.shutdown();
         assertTrue(pool.awaitTermination(10, TimeUnit.SECONDS));
 
-        assertEquals(POINTS_PER_ORDER, userRepository.findById(customer.getId()).orElseThrow().getPoints());
+        assertEquals(POINTS_PER_ORDER, totalPointsOf(customer.getId()));
         assertEquals(OrderStatus.PAID, shopOrderRepository.findById(orderId).orElseThrow().getStatus());
     }
 
@@ -177,5 +198,9 @@ class PointsConcurrencyIntegrationTest {
         }
         pool.shutdown();
         assertTrue(pool.awaitTermination(15, TimeUnit.SECONDS));
+    }
+
+    private int totalPointsOf(Long userId) {
+        return userPointRepository.findById(userId).map(UserPoint::getTotalPoints).orElse(0);
     }
 }

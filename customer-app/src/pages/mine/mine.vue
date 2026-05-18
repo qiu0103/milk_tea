@@ -35,6 +35,10 @@
         <text class="label">我的订单</text>
         <text class="chev-r">›</text>
       </view>
+      <view class="row" @click="goPointsMall">
+        <text class="label">积分商城</text>
+        <text class="chev-r">›</text>
+      </view>
       <view class="row danger" @click="logout">
         <text class="label">退出登录</text>
       </view>
@@ -155,6 +159,10 @@ function nextMonth() {
 
 function goOrders() {
   uni.navigateTo({ url: '/pages/orders/orders' })
+}
+
+function goPointsMall() {
+  uni.navigateTo({ url: '/pages/points-mall/points-mall' })
 }
 
 function logout() {

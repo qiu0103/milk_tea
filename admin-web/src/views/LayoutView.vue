@@ -8,9 +8,15 @@
       </div>
     </el-header>
     <el-container>
-      <el-aside width="200px" class="aside">
+      <el-aside width="220px" class="aside">
         <el-menu :default-active="active" router>
-          <el-menu-item index="/products">商品管理</el-menu-item>
+          <el-sub-menu index="shop">
+            <template #title>
+              <span>商品管理</span>
+            </template>
+            <el-menu-item index="/products">商品列表</el-menu-item>
+            <el-menu-item index="/coupons">优惠券管理</el-menu-item>
+          </el-sub-menu>
           <el-menu-item index="/orders">订单查看</el-menu-item>
         </el-menu>
       </el-aside>

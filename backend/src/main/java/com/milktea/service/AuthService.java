@@ -21,11 +21,18 @@ public class AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final UserPointService userPointService;
 
-    public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, JwtService jwtService) {
+    public AuthService(
+            UserRepository userRepository,
+            PasswordEncoder passwordEncoder,
+            JwtService jwtService,
+            UserPointService userPointService
+    ) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+        this.userPointService = userPointService;
     }
 
     @Transactional
@@ -38,6 +45,7 @@ public class AuthService {
         u.setPasswordHash(passwordEncoder.encode(req.password()));
         u.setRole(Role.CUSTOMER);
         userRepository.save(u);
+        userPointService.initializeForNewUser(u.getId());
         return new UserBriefDto(u.getId(), u.getUsername(), u.getRole().name());
     }
 
@@ -52,10 +60,11 @@ public class AuthService {
         return new LoginResponse(token, brief);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public CustomerMeDto getCustomerMe(AuthUser auth) {
         User u = userRepository.findById(auth.id())
                 .orElseThrow(() -> ApiException.notFound("用户不存在"));
-        return new CustomerMeDto(u.getUsername(), u.getRole().name(), u.getPoints());
+        int pts = userPointService.getTotalPointsOrMigrate(u.getId());
+        return new CustomerMeDto(u.getUsername(), u.getRole().name(), pts);
     }
 }
