@@ -32,7 +32,7 @@ import java.util.concurrent.Semaphore;
 
 @RestController
 @RequestMapping("/api/admin/orders")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasRole('ADMIN_HQ')")
 public class AdminOrderController {
 
     /**
@@ -57,10 +57,12 @@ public class AdminOrderController {
 
     @GetMapping
     public PageResponse<OrderDetailDto> list(
+            @AuthenticationPrincipal AuthUser user,
+            @RequestParam(required = false) Long branchId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size
     ) {
-        return orderService.listAllForAdmin(page, size);
+        return orderService.listForAdminHq(user, branchId, page, size);
     }
 
     @GetMapping(

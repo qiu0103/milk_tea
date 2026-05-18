@@ -1,12 +1,18 @@
 package com.milktea.integration;
 
 import com.milktea.MilkTeaApplication;
+import com.milktea.domain.Branch;
+import com.milktea.domain.BranchSellable;
+import com.milktea.domain.BranchStatus;
+import com.milktea.domain.BranchProduct;
 import com.milktea.domain.OrderStatus;
 import com.milktea.domain.Product;
 import com.milktea.domain.ProductShelfStatus;
 import com.milktea.domain.Role;
 import com.milktea.domain.User;
 import com.milktea.domain.UserPoint;
+import com.milktea.repository.BranchProductRepository;
+import com.milktea.repository.BranchRepository;
 import com.milktea.repository.CartItemRepository;
 import com.milktea.repository.PointsExchangeRepository;
 import com.milktea.repository.ProductRepository;
@@ -65,6 +71,12 @@ class PointsConcurrencyIntegrationTest {
     private ShopOrderRepository shopOrderRepository;
 
     @Autowired
+    private BranchRepository branchRepository;
+
+    @Autowired
+    private BranchProductRepository branchProductRepository;
+
+    @Autowired
     private CartItemRepository cartItemRepository;
 
     @Autowired
@@ -81,6 +93,7 @@ class PointsConcurrencyIntegrationTest {
 
     private User customer;
     private Product product;
+    private Branch branch;
     private AuthUser auth;
 
     /**
@@ -91,18 +104,26 @@ class PointsConcurrencyIntegrationTest {
     void setUp() {
         cartItemRepository.deleteAll();
         shopOrderRepository.deleteAll();
+        branchProductRepository.deleteAll();
         pointsExchangeRepository.deleteAll();
         userCouponRepository.deleteAll();
         userPointLogRepository.deleteAll();
         userPointRepository.deleteAll();
         userRepository.deleteAll();
         productRepository.deleteAll();
-
+        branchRepository.deleteAll();
         customer = new User();
         customer.setUsername("u-" + UUID.randomUUID().toString().substring(0, 8));
         customer.setPasswordHash("test-hash");
         customer.setRole(Role.CUSTOMER);
         userRepository.save(customer);
+
+        branch = new Branch();
+        branch.setName("测试分店");
+        branch.setStatus(BranchStatus.OPEN);
+        branch.setSortOrder(0);
+        branch.setDeleted(false);
+        branchRepository.save(branch);
 
         product = new Product();
         product.setName("积分并发测");
@@ -113,7 +134,15 @@ class PointsConcurrencyIntegrationTest {
         product.setDeleted(false);
         productRepository.save(product);
 
-        auth = new AuthUser(customer.getId(), customer.getUsername(), Role.CUSTOMER);
+        BranchProduct bp = new BranchProduct();
+        bp.setBranch(branch);
+        bp.setProduct(product);
+        bp.setInventory(10_000);
+        bp.setDailyInventory(10_000);
+        bp.setSellableStatus(BranchSellable.ONLINE);
+        branchProductRepository.save(bp);
+
+        auth = new AuthUser(customer.getId(), customer.getUsername(), Role.CUSTOMER, null);
     }
 
     /**
@@ -127,6 +156,7 @@ class PointsConcurrencyIntegrationTest {
         List<Long> orderIds = new ArrayList<>(n);
         for (int i = 0; i < n; i++) {
             CreateOrderRequest req = new CreateOrderRequest(
+                    branch.getId(),
                     List.of(new CreateOrderLineRequest(product.getId(), 1, List.of()))
             );
             orderIds.add(orderService.createOrder(auth, req).id());
@@ -150,6 +180,7 @@ class PointsConcurrencyIntegrationTest {
     @Test
     void concurrentPays_sameOrder_twice_onlyAddsPointsOnce() throws Exception {
         CreateOrderRequest req = new CreateOrderRequest(
+                branch.getId(),
                 List.of(new CreateOrderLineRequest(product.getId(), 1, List.of()))
         );
         long orderId = orderService.createOrder(auth, req).id();

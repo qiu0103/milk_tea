@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -33,8 +34,11 @@ public class CustomerCartController {
     }
 
     @GetMapping
-    public List<CartLineDto> list(@AuthenticationPrincipal AuthUser user) {
-        return cartService.listInCart(user);
+    public List<CartLineDto> list(
+            @AuthenticationPrincipal AuthUser user,
+            @RequestParam Long branchId
+    ) {
+        return cartService.listInCart(user, branchId);
     }
 
     @PostMapping("/items")
@@ -49,15 +53,20 @@ public class CustomerCartController {
     @PatchMapping("/items/{id}")
     public CartLineDto updateQty(
             @AuthenticationPrincipal AuthUser user,
+            @RequestParam Long branchId,
             @PathVariable Long id,
             @Valid @RequestBody UpdateCartItemQtyRequest req
     ) {
-        return cartService.updateQuantity(user, id, req);
+        return cartService.updateQuantity(user, branchId, id, req);
     }
 
     @DeleteMapping("/items/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void remove(@AuthenticationPrincipal AuthUser user, @PathVariable Long id) {
-        cartService.remove(user, id);
+    public void remove(
+            @AuthenticationPrincipal AuthUser user,
+            @RequestParam Long branchId,
+            @PathVariable Long id
+    ) {
+        cartService.remove(user, branchId, id);
     }
 }

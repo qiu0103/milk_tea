@@ -3,21 +3,27 @@
     <el-header class="header">
       <span class="title">奶茶管理台</span>
       <div class="right">
+        <span v-if="auth.isBranchStaff && auth.branchId" class="tag">网点账号</span>
         <span class="user">{{ auth.user?.username }}</span>
         <el-button type="primary" link @click="logout">退出</el-button>
       </div>
     </el-header>
     <el-container>
-      <el-aside width="220px" class="aside">
+      <el-aside width="240px" class="aside">
         <el-menu :default-active="active" router>
-          <el-sub-menu index="shop">
-            <template #title>
-              <span>商品管理</span>
-            </template>
-            <el-menu-item index="/products">商品列表</el-menu-item>
-            <el-menu-item index="/coupons">优惠券管理</el-menu-item>
-          </el-sub-menu>
-          <el-menu-item index="/orders">订单查看</el-menu-item>
+          <template v-if="auth.isHeadquarters">
+            <el-sub-menu index="hq">
+              <template #title>总部</template>
+              <el-menu-item index="/products">全局商品档案</el-menu-item>
+              <el-menu-item index="/branches">网点管理</el-menu-item>
+              <el-menu-item index="/coupons">优惠券</el-menu-item>
+              <el-menu-item index="/orders">全部订单</el-menu-item>
+            </el-sub-menu>
+          </template>
+          <template v-else>
+            <el-menu-item index="/branch-products">本店库存</el-menu-item>
+            <el-menu-item index="/orders">本店订单</el-menu-item>
+          </template>
         </el-menu>
       </el-aside>
       <el-main>
@@ -66,6 +72,13 @@ function logout() {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+.tag {
+  font-size: 12px;
+  color: #1677ff;
+  border: 1px solid #91caff;
+  padding: 2px 8px;
+  border-radius: 4px;
 }
 .aside {
   background: #fff;

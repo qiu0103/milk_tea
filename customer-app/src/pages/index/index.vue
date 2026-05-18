@@ -1,11 +1,20 @@
 <template>
   <view class="page" :class="{ 'page-with-dock': dockVisible }">
-    <view class="toolbar">
-      <text class="welcome">今天喝点什么？</text>
-      <view class="actions">
-        <text class="mini" @click="goCart">购物车{{ cartBadge }}</text>
+    <view class="store-bar">
+      <view class="store-picker" hover-class="store-picker-hover" @click="goPickBranch">
+        <view class="store-pin" aria-hidden="true">
+          <view class="store-pin-dot" />
+        </view>
+        <view class="store-name-line">
+          <text class="store-name">{{ branchName || '请选择门店' }}</text>
+          <text class="store-chevron" aria-hidden="true">⌄</text>
+        </view>
+      </view>
+      <view class="store-actions">
+        <text class="cart-link" @click.stop="goCart">购物车{{ cartBadge }}</text>
       </view>
     </view>
+    <text class="slogan">{{ sloganText }}</text>
     <view v-for="p in list" :key="p.id" class="item" @click="goDetail(p.id)">
       <image class="cover" :src="resolveMediaUrl(p.imageUrl, defaultImg)" mode="aspectFill" />
       <view class="meta">
@@ -34,6 +43,7 @@ import { onShow, onReachBottom } from '@dcloudio/uni-app'
 import { request } from '../../utils/request'
 import { resolveMediaUrl } from '../../utils/media'
 import { fetchCart, cartTotalAmount, cartItemCount } from '../../utils/cart'
+import { getBranchId, getBranchName } from '../../utils/branch'
 
 const list = ref([])
 const page = ref(0)
@@ -43,6 +53,7 @@ const defaultImg =
   'https://images.unsplash.com/photo-1544787219-7f560ccb21c3?w=400&h=300&fit=crop'
 
 const cartLines = ref([])
+const branchName = ref('')
 
 const cartTotal = computed(() => cartTotalAmount(cartLines.value))
 const dockVisible = computed(() => cartLines.value.length > 0)
@@ -50,6 +61,10 @@ const cartBadge = computed(() => {
   const n = cartItemCount(cartLines.value)
   return n > 0 ? `(${n})` : ''
 })
+
+const sloganText = computed(() =>
+  branchName.value ? '今天喝点什么？' : '选一家门店，开始点单'
+)
 
 function lowStockThresholdOf(p) {
   const t = p && p.lowStockThreshold
@@ -80,6 +95,11 @@ onShow(async () => {
     uni.reLaunch({ url: '/pages/login/login' })
     return
   }
+  branchName.value = getBranchName()
+  if (!getBranchId()) {
+    uni.navigateTo({ url: '/pages/branch-pick/branch-pick' })
+    return
+  }
   await refreshCart()
   page.value = 0
   last.value = false
@@ -94,8 +114,9 @@ async function load(reset) {
   loading.value = true
   try {
     const p = reset ? 0 : page.value
+    const bid = getBranchId()
     const data = await request({
-      url: '/products?page=' + p + '&size=10'
+      url: `/products?page=${p}&size=10&branchId=${encodeURIComponent(bid)}`
     })
     if (reset) {
       list.value = data.content
@@ -109,6 +130,10 @@ async function load(reset) {
   } finally {
     loading.value = false
   }
+}
+
+function goPickBranch() {
+  uni.navigateTo({ url: '/pages/branch-pick/branch-pick' })
 }
 
 function goDetail(id) {
@@ -134,24 +159,86 @@ function goCheckout() {
 .page-with-dock {
   padding-bottom: calc(140rpx + 50px + env(safe-area-inset-bottom));
 }
-.toolbar {
+.store-bar {
   display: flex;
-  justify-content: space-between;
+  align-items: stretch;
+  gap: 20rpx;
+  padding: 24rpx 28rpx;
+  background: #fff;
+  border-radius: 20rpx;
+  box-shadow: 0 8rpx 28rpx rgba(22, 119, 255, 0.08);
+  border: 1rpx solid rgba(22, 119, 255, 0.12);
+  margin-bottom: 8rpx;
+}
+.store-picker {
+  flex: 1;
+  min-width: 0;
+  display: flex;
   align-items: center;
-  margin-bottom: 24rpx;
+  gap: 20rpx;
 }
-.welcome {
-  font-size: 36rpx;
-  font-weight: 600;
-  color: #333;
+.store-picker-hover {
+  opacity: 0.88;
 }
-.actions {
+.store-pin {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #e8f4ff 0%, #d6e9ff 100%);
   display: flex;
-  gap: 24rpx;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
-.mini {
+.store-pin-dot {
+  width: 18rpx;
+  height: 18rpx;
+  border-radius: 50%;
+  background: #1677ff;
+  box-shadow: 0 0 0 6rpx rgba(22, 119, 255, 0.22);
+}
+.store-name-line {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
+.store-name {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #1a1a1a;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.store-chevron {
+  font-size: 28rpx;
+  color: #1677ff;
+  line-height: 1;
+  flex-shrink: 0;
+  font-weight: 300;
+  transform: translateY(-2rpx);
+}
+.store-actions {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  padding-left: 8rpx;
+  border-left: 1rpx solid #f0f0f0;
+}
+.cart-link {
   font-size: 26rpx;
   color: #c97a3c;
+  font-weight: 500;
+}
+.slogan {
+  display: block;
+  font-size: 26rpx;
+  color: #999;
+  margin: 20rpx 8rpx 28rpx;
 }
 .item {
   display: flex;

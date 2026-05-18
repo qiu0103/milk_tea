@@ -34,6 +34,7 @@ import { ref, computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { request } from '../../utils/request'
 import { fetchCart, cartTotalAmount } from '../../utils/cart'
+import { getBranchId } from '../../utils/branch'
 
 const lines = ref([])
 const submitting = ref(false)
@@ -51,6 +52,10 @@ function lineTotal(it) {
 onShow(async () => {
   if (!uni.getStorageSync('mt_token')) {
     uni.reLaunch({ url: '/pages/login/login' })
+    return
+  }
+  if (!getBranchId()) {
+    uni.navigateTo({ url: '/pages/branch-pick/branch-pick' })
     return
   }
   try {
@@ -74,10 +79,11 @@ async function submit() {
   submitLock = true
   submitting.value = true
   try {
+    const bid = getBranchId()
     const order = await request({
-      url: '/orders/from-cart',
+      url: '/orders/from-cart?branchId=' + encodeURIComponent(bid),
       method: 'POST',
-      data: {},
+      data: {}
     })
     uni.redirectTo({ url: '/pages/order-detail/order-detail?id=' + order.id })
   } catch (e) {

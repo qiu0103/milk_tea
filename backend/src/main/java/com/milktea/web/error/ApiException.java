@@ -37,6 +37,11 @@ public class ApiException extends RuntimeException {
         return new ApiException(HttpStatus.BAD_REQUEST, "BAD_REQUEST", message);
     }
 
+    /** 语义错误（分店未营业等），与 SRS 422 对齐。 */
+    public static ApiException unprocessable(String message) {
+        return new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "UNPROCESSABLE_ENTITY", message);
+    }
+
     public static ApiException insufficientInventory(String message) {
         return new ApiException(HttpStatus.CONFLICT, "INSUFFICIENT_INVENTORY", message);
     }

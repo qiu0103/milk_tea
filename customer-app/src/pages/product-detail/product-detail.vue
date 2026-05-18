@@ -49,6 +49,7 @@ import { onLoad } from '@dcloudio/uni-app'
 import { request } from '../../utils/request'
 import { resolveMediaUrl } from '../../utils/media'
 import { addCartItem } from '../../utils/cart'
+import { getBranchId } from '../../utils/branch'
 
 const product = ref(null)
 const buying = ref(false)
@@ -92,6 +93,10 @@ onLoad((q) => {
     uni.reLaunch({ url: '/pages/login/login' })
     return
   }
+  if (!getBranchId()) {
+    uni.navigateTo({ url: '/pages/branch-pick/branch-pick' })
+    return
+  }
   load()
 })
 
@@ -110,7 +115,8 @@ function incQty() {
 
 async function load() {
   try {
-    product.value = await request({ url: '/products/' + pid })
+    const bid = getBranchId()
+    product.value = await request({ url: `/products/${pid}?branchId=${encodeURIComponent(bid)}` })
     selectedByGroup.value = {}
     quantity.value = 1
   } catch (e) {
@@ -174,6 +180,7 @@ async function buy() {
   buying.value = true
   try {
     const payload = {
+      branchId: Number(getBranchId()),
       lines: [
         {
           productId: pid,

@@ -42,10 +42,15 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             var claims = jwtService.parse(token);
             Long userId = Long.parseLong(claims.getSubject());
             String username = claims.get("username", String.class);
-            String roleStr = claims.get("role", String.class);
+            String roleStr = normalizeRoleClaim(claims.get("role", String.class));
             Role role = Role.valueOf(roleStr);
+            Long branchId = null;
+            Object rawBranch = claims.get("branchId");
+            if (rawBranch instanceof Number n) {
+                branchId = n.longValue();
+            }
             var auth = new UsernamePasswordAuthenticationToken(
-                    new AuthUser(userId, username, role),
+                    new AuthUser(userId, username, role, branchId),
                     null,
                     List.of(new SimpleGrantedAuthority("ROLE_" + role.name()))
             );
@@ -55,5 +60,17 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             SecurityContextHolder.clearContext();
         }
         filterChain.doFilter(request, response);
+    }
+
+    /** 兼容 JWT 仍为旧值 {@code ADMIN} 的令牌。 */
+    private static String normalizeRoleClaim(String roleStr) {
+        if (roleStr == null || roleStr.isBlank()) {
+            return roleStr;
+        }
+        String t = roleStr.strip();
+        if ("ADMIN".equals(t)) {
+            return Role.ADMIN_HQ.name();
+        }
+        return t;
     }
 }

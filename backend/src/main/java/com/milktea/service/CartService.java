@@ -3,6 +3,7 @@ package com.milktea.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.milktea.domain.Branch;
 import com.milktea.domain.CartItem;
 import com.milktea.domain.CartItemStatus;
 import com.milktea.domain.OrderStatus;
@@ -30,24 +31,29 @@ public class CartService {
     private final CartItemRepository cartItemRepository;
     private final OrderService orderService;
     private final ProductService productService;
+    private final BranchGateService branchGateService;
     private final ObjectMapper objectMapper;
 
     public CartService(
             CartItemRepository cartItemRepository,
             OrderService orderService,
             ProductService productService,
+            BranchGateService branchGateService,
             ObjectMapper objectMapper
     ) {
         this.cartItemRepository = cartItemRepository;
         this.orderService = orderService;
         this.productService = productService;
+        this.branchGateService = branchGateService;
         this.objectMapper = objectMapper;
     }
 
-    public List<CartLineDto> listInCart(AuthUser user) {
+    public List<CartLineDto> listInCart(AuthUser user, Long branchId) {
         requireCustomer(user);
+        Branch b = branchGateService.requireOpenBranchForCustomer(branchId);
         List<CartItemStatus> statuses = List.of(CartItemStatus.IN_CART, CartItemStatus.PENDING_PAYMENT);
-        return cartItemRepository.findVisibleForCustomer(user.id(), statuses, OrderStatus.PENDING_PAYMENT).stream()
+        return cartItemRepository
+                .findVisibleForCustomer(user.id(), b.getId(), statuses, OrderStatus.PENDING_PAYMENT).stream()
                 .map(this::toDto)
                 .toList();
     }
@@ -55,14 +61,16 @@ public class CartService {
     @Transactional
     public CartLineDto addItem(AuthUser user, AddCartItemRequest req) {
         requireCustomer(user);
-        Product p = productService.getSellableProductOrThrow(req.productId());
+        Branch b = branchGateService.requireOpenBranchForCustomer(req.branchId());
+        Product p = productService.getSellableProductForBranchOrThrow(b.getId(), req.productId());
         String snapshotJson = orderService.validateOptionsAndSnapshotForProduct(p, req.selectedOptionValueIds());
         String json = normalizeOptionJson(req.selectedOptionValueIds());
         String label = labelsFromSnapshot(snapshotJson);
 
         Instant now = Instant.now();
-        var existing = cartItemRepository.findByUserIdAndProductIdAndSelectedOptionValueIdsJsonAndStatusAndShopOrderIsNull(
-                user.id(), req.productId(), json, CartItemStatus.IN_CART);
+        var existing =
+                cartItemRepository.findByUserIdAndBranch_IdAndProductIdAndSelectedOptionValueIdsJsonAndStatusAndShopOrderIsNull(
+                        user.id(), b.getId(), req.productId(), json, CartItemStatus.IN_CART);
         if (existing.isPresent()) {
             CartItem c = existing.get();
             int q = Math.min(99, c.getQuantity() + req.quantity());
@@ -75,6 +83,7 @@ public class CartService {
 
         CartItem row = new CartItem();
         row.setUserId(user.id());
+        row.setBranch(b);
         row.setProductId(req.productId());
         row.setQuantity(req.quantity());
         row.setSelectedOptionValueIdsJson(json);
@@ -87,9 +96,10 @@ public class CartService {
     }
 
     @Transactional
-    public CartLineDto updateQuantity(AuthUser user, Long cartItemId, UpdateCartItemQtyRequest req) {
+    public CartLineDto updateQuantity(AuthUser user, Long branchId, Long cartItemId, UpdateCartItemQtyRequest req) {
         requireCustomer(user);
-        CartItem c = cartItemRepository.findByIdAndUserId(cartItemId, user.id())
+        Branch b = branchGateService.requireOpenBranchForCustomer(branchId);
+        CartItem c = cartItemRepository.findByIdAndUserIdAndBranch_Id(cartItemId, user.id(), b.getId())
                 .orElseThrow(() -> ApiException.notFound("购物车项不存在"));
         if (c.getShopOrder() != null) {
             throw ApiException.conflict("该商品已关联待支付订单，请先完成支付后再修改");
@@ -97,7 +107,7 @@ public class CartService {
         if (c.getStatus() != CartItemStatus.IN_CART) {
             throw ApiException.conflict("只能修改购物车中的商品");
         }
-        Product p = productService.getSellableProductOrThrow(c.getProductId());
+        Product p = productService.getSellableProductForBranchOrThrow(b.getId(), c.getProductId());
         String snapshotJson = orderService.validateOptionsAndSnapshotForProduct(p, parseIds(c.getSelectedOptionValueIdsJson()));
         String label = labelsFromSnapshot(snapshotJson);
 
@@ -109,9 +119,10 @@ public class CartService {
     }
 
     @Transactional
-    public void remove(AuthUser user, Long cartItemId) {
+    public void remove(AuthUser user, Long branchId, Long cartItemId) {
         requireCustomer(user);
-        CartItem c = cartItemRepository.findByIdAndUserId(cartItemId, user.id())
+        Branch b = branchGateService.requireOpenBranchForCustomer(branchId);
+        CartItem c = cartItemRepository.findByIdAndUserIdAndBranch_Id(cartItemId, user.id(), b.getId())
                 .orElseThrow(() -> ApiException.notFound("购物车项不存在"));
         if (c.getShopOrder() != null) {
             throw ApiException.conflict("该商品已关联待支付订单，请先完成支付后再删除");

@@ -26,7 +26,7 @@ spring:
     init:
       mode: always
       continue-on-error: true
-      schema-locations: classpath:db/migrate-order-status-to-varchar.sql,classpath:db/migrate-users-points.sql,classpath:db/migrate-user-point.sql
+      schema-locations: classpath:db/migrate-order-status-to-varchar.sql,classpath:db/migrate-users-points.sql,classpath:db/migrate-user-point.sql,classpath:db/migrate-branch.sql
 
 server:
   port: 8080

@@ -40,7 +40,8 @@ async function onSubmit() {
   try {
     await auth.login(u, p)
     ElMessage.success('登录成功')
-    const redirect = route.query.redirect || '/products'
+    const redirect =
+      route.query.redirect || (auth.isBranchStaff ? '/branch-products' : '/products')
     router.replace(redirect)
   } catch (e) {
     ElMessage.error(e.message || '登录失败')

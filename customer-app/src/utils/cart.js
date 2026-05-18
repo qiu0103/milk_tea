@@ -1,20 +1,41 @@
 import { request } from './request'
+import { getBranchId } from './branch'
+
+function branchQ() {
+  const bid = getBranchId()
+  if (!bid) return ''
+  return 'branchId=' + encodeURIComponent(bid)
+}
 
 /** GET /cart */
 export async function fetchCart() {
-  return request({ url: '/cart' })
+  const q = branchQ()
+  return request({ url: q ? '/cart?' + q : '/cart' })
 }
 
 export async function addCartItem(body) {
-  return request({ url: '/cart/items', method: 'POST', data: body })
+  const bid = getBranchId()
+  return request({
+    url: '/cart/items',
+    method: 'POST',
+    data: { ...body, branchId: Number(bid) }
+  })
 }
 
 export async function updateCartItemQty(id, quantity) {
-  return request({ url: '/cart/items/' + id, method: 'PATCH', data: { quantity } })
+  const q = branchQ()
+  const base = `/cart/items/${id}`
+  return request({
+    url: q ? base + '?' + q : base,
+    method: 'PATCH',
+    data: { quantity }
+  })
 }
 
 export async function removeCartItem(id) {
-  return request({ url: '/cart/items/' + id, method: 'DELETE' })
+  const q = branchQ()
+  const base = `/cart/items/${id}`
+  return request({ url: q ? base + '?' + q : base, method: 'DELETE' })
 }
 
 export function cartTotalAmount(lines) {

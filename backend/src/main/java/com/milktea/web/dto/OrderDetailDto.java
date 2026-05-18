@@ -16,6 +16,8 @@ public record OrderDetailDto(
         String refundableUntil,
         String cancelledAt,
         String cancelReason,
+        Long branchId,
+        String branchName,
         List<OrderItemDto> items
 ) {
 }

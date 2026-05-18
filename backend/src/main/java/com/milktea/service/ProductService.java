@@ -1,10 +1,14 @@
 package com.milktea.service;
 
 import com.milktea.config.InventoryProperties;
+import com.milktea.domain.BranchProduct;
+import com.milktea.domain.BranchSellable;
 import com.milktea.domain.Product;
 import com.milktea.domain.ProductOptionGroup;
 import com.milktea.domain.ProductOptionValue;
 import com.milktea.domain.ProductShelfStatus;
+import com.milktea.domain.Role;
+import com.milktea.repository.BranchProductRepository;
 import com.milktea.repository.ProductRepository;
 import com.milktea.security.AuthUser;
 import com.milktea.web.dto.AdminOptionGroupRequest;
@@ -31,30 +35,56 @@ public class ProductService {
     private static final int DEFAULT_PAGE_SIZE = 10;
 
     private final ProductRepository productRepository;
+    private final BranchProductRepository branchProductRepository;
     private final InventoryProperties inventoryProperties;
+    private final BranchGateService branchGateService;
+    private final BranchCatalogService branchCatalogService;
 
-    public ProductService(ProductRepository productRepository, InventoryProperties inventoryProperties) {
+    public ProductService(
+            ProductRepository productRepository,
+            BranchProductRepository branchProductRepository,
+            InventoryProperties inventoryProperties,
+            BranchGateService branchGateService,
+            BranchCatalogService branchCatalogService
+    ) {
         this.productRepository = productRepository;
+        this.branchProductRepository = branchProductRepository;
         this.inventoryProperties = inventoryProperties;
+        this.branchGateService = branchGateService;
+        this.branchCatalogService = branchCatalogService;
     }
 
-    public PageResponse<ProductSummaryDto> listOnShelfForCustomer(AuthUser user, int page, int size) {
-        if (user.role() != com.milktea.domain.Role.CUSTOMER) {
+    public PageResponse<ProductSummaryDto> listOnShelfForCustomer(
+            AuthUser user, Long branchId, int page, int size) {
+        if (user.role() != Role.CUSTOMER) {
             throw ApiException.forbidden("仅顾客可访问商品列表");
         }
-        PageRequest pr = PageRequest.of(normalizePage(page), clampSize(size), Sort.by(Sort.Direction.DESC, "id"));
-        Page<Product> result = productRepository.findByDeletedFalseAndShelfStatus(ProductShelfStatus.ON_SHELF, pr);
+        branchGateService.requireOpenBranchForCustomer(branchId);
+        PageRequest pr = PageRequest.of(normalizePage(page), clampSize(size));
+        Page<BranchProduct> result =
+                branchProductRepository
+                        .findByBranch_IdAndSellableStatusAndProduct_DeletedFalseAndProduct_ShelfStatusOrderByProduct_IdDesc(
+                                branchId, BranchSellable.ONLINE, ProductShelfStatus.ON_SHELF, pr);
         final int thresh = inventoryProperties.getLowStockThreshold();
-        return mapPage(result, p -> toSummary(p, thresh));
+        return mapPage(result, bp -> toSummaryFromBranch(bp, thresh));
     }
 
-    public ProductDetailDto getOnShelfForCustomer(AuthUser user, Long id) {
-        if (user.role() != com.milktea.domain.Role.CUSTOMER) {
+    public ProductDetailDto getOnShelfForCustomer(AuthUser user, Long branchId, Long id) {
+        if (user.role() != Role.CUSTOMER) {
             throw ApiException.forbidden("仅顾客可访问商品详情");
         }
-        Product p = productRepository.findByIdAndDeletedFalseAndShelfStatus(id, ProductShelfStatus.ON_SHELF)
-                .orElseThrow(() -> ApiException.notFound("商品不存在或已下架"));
-        return toDetailCustomer(p);
+        branchGateService.requireOpenBranchForCustomer(branchId);
+        BranchProduct bp =
+                branchProductRepository
+                        .findByBranch_IdAndProduct_Id(branchId, id)
+                        .orElseThrow(() -> ApiException.notFound("商品不存在或已下架"));
+        Product p = bp.getProduct();
+        if (p.isDeleted()
+                || p.getShelfStatus() != ProductShelfStatus.ON_SHELF
+                || bp.getSellableStatus() != BranchSellable.ONLINE) {
+            throw ApiException.notFound("商品不存在或已下架");
+        }
+        return toDetailCustomer(p, bp.getInventory(), bp.getDailyInventory());
     }
 
     public PageResponse<ProductDetailDto> listForAdmin(int page, int size) {
@@ -69,6 +99,7 @@ public class ProductService {
         apply(p, req);
         p.setDeleted(false);
         productRepository.save(p);
+        branchCatalogService.ensureProductRowsForEveryBranch(p);
         return toDetailAdmin(p);
     }
 
@@ -78,6 +109,8 @@ public class ProductService {
                 .orElseThrow(() -> ApiException.notFound("商品不存在"));
         apply(p, req);
         p.setUpdatedAt(java.time.Instant.now());
+        productRepository.save(p);
+        branchCatalogService.syncMasterInventoryFromProductToExistingRows(p);
         return toDetailAdmin(p);
     }
 
@@ -90,8 +123,20 @@ public class ProductService {
     }
 
     public Product getSellableProductOrThrow(Long productId) {
-        Product p = productRepository.findByIdAndDeletedFalseAndShelfStatus(productId, ProductShelfStatus.ON_SHELF)
+        return productRepository
+                .findByIdAndDeletedFalseAndShelfStatus(productId, ProductShelfStatus.ON_SHELF)
                 .orElseThrow(() -> ApiException.notFound("商品不可售"));
+    }
+
+    public Product getSellableProductForBranchOrThrow(Long branchId, Long productId) {
+        Product p = getSellableProductOrThrow(productId);
+        BranchProduct bp =
+                branchProductRepository
+                        .findByBranch_IdAndProduct_Id(branchId, productId)
+                        .orElseThrow(() -> ApiException.notFound("本店暂不销售该商品"));
+        if (bp.getSellableStatus() != BranchSellable.ONLINE) {
+            throw ApiException.notFound("商品不可售");
+        }
         return p;
     }
 
@@ -106,9 +151,6 @@ public class ProductService {
         replaceOptionGroups(p, req);
     }
 
-    /**
-     * 用请求中的规格栏与选项整表替换商品原有配置（先清空再插入，依赖 orphanRemoval 删除旧数据）。
-     */
     private void replaceOptionGroups(Product p, AdminProductRequest req) {
         p.getOptionGroups().clear();
         for (AdminOptionGroupRequest gr : req.optionGroups()) {
@@ -127,14 +169,15 @@ public class ProductService {
         }
     }
 
-    private ProductSummaryDto toSummary(Product p, int lowStockThreshold) {
+    private ProductSummaryDto toSummaryFromBranch(BranchProduct bp, int lowStockThreshold) {
+        Product p = bp.getProduct();
         return new ProductSummaryDto(
                 p.getId(),
                 p.getName(),
                 p.getPrice(),
                 p.getImageUrl(),
                 p.getShelfStatus().name(),
-                p.getInventory(),
+                bp.getInventory(),
                 lowStockThreshold);
     }
 
@@ -155,7 +198,7 @@ public class ProductService {
                 mapOptionGroups(p));
     }
 
-    private ProductDetailDto toDetailCustomer(Product p) {
+    private ProductDetailDto toDetailCustomer(Product p, int inventory, int dailyInventory) {
         return new ProductDetailDto(
                 p.getId(),
                 p.getName(),
@@ -166,15 +209,12 @@ public class ProductService {
                 p.isDeleted(),
                 p.getCreatedAt().toString(),
                 p.getUpdatedAt().toString(),
-                p.getInventory(),
-                p.getDailyInventory(),
+                inventory,
+                dailyInventory,
                 inventoryProperties.getLowStockThreshold(),
                 mapOptionGroups(p));
     }
 
-    /**
-     * 将持久化的规格栏、选项转为接口返回结构（顺序已由实体 {@code @OrderBy} 保证）。
-     */
     private List<ProductOptionGroupDto> mapOptionGroups(Product p) {
         return p.getOptionGroups().stream()
                 .map(g -> new ProductOptionGroupDto(

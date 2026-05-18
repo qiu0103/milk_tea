@@ -15,52 +15,59 @@ import java.util.Optional;
 
 public interface CartItemRepository extends JpaRepository<CartItem, Long> {
 
-    List<CartItem> findByUserIdAndStatusOrderByIdAsc(Long userId, CartItemStatus status);
+    List<CartItem> findByUserIdAndBranch_IdAndStatusOrderByIdAsc(
+            Long userId, Long branchId, CartItemStatus status);
 
-    List<CartItem> findByUserIdAndStatusInOrderByIdAsc(Long userId, Collection<CartItemStatus> statuses);
+    List<CartItem> findByUserIdAndBranch_IdAndStatusInOrderByIdAsc(
+            Long userId, Long branchId, Collection<CartItemStatus> statuses);
 
     /**
      * 顾客端购物车列表：排除仍挂在已支付/已关闭订单上的脏数据（有 {@code shopOrder} 且订单非待支付时会误显示但无法下单）。
      */
     @Query("""
             SELECT c FROM CartItem c LEFT JOIN c.shopOrder so
-            WHERE c.userId = :userId
+            WHERE c.userId = :userId AND c.branch.id = :branchId
               AND c.status IN :statuses
               AND (so IS NULL OR so.status = :pendingPayment)
             ORDER BY c.id ASC
             """)
     List<CartItem> findVisibleForCustomer(
             @Param("userId") Long userId,
+            @Param("branchId") Long branchId,
             @Param("statuses") List<CartItemStatus> statuses,
             @Param("pendingPayment") OrderStatus pendingPayment);
 
     /** 可与新订单关联的行：必须未挂 order_id；显式 JPQL，避免派生方法解析异常。 */
     @Query("""
             SELECT c FROM CartItem c
-            WHERE c.userId = :userId
+            WHERE c.userId = :userId AND c.branch.id = :branchId
               AND c.status IN :statuses
               AND c.shopOrder IS NULL
             ORDER BY c.id ASC
             """)
     List<CartItem> findCheckoutable(
             @Param("userId") Long userId,
+            @Param("branchId") Long branchId,
             @Param("statuses") List<CartItemStatus> statuses);
 
     /** 未关联待支付订单的购物车行（可再次结算、可加购合并） */
-    List<CartItem> findByUserIdAndStatusAndShopOrderIsNullOrderByIdAsc(Long userId, CartItemStatus status);
+    List<CartItem> findByUserIdAndBranch_IdAndStatusAndShopOrderIsNullOrderByIdAsc(
+            Long userId, Long branchId, CartItemStatus status);
 
-    Optional<CartItem> findByIdAndUserId(Long id, Long userId);
+    Optional<CartItem> findByIdAndUserIdAndBranch_Id(Long id, Long userId, Long branchId);
 
-    Optional<CartItem> findByUserIdAndProductIdAndSelectedOptionValueIdsJsonAndStatusAndShopOrderIsNull(
+    Optional<CartItem> findByUserIdAndBranch_IdAndProductIdAndSelectedOptionValueIdsJsonAndStatusAndShopOrderIsNull(
             Long userId,
+            Long branchId,
             Long productId,
             String selectedOptionValueIdsJson,
             CartItemStatus status
     );
 
     /** 多件拆行同款同规格时用；按 id 升序抵扣数量。 */
-    List<CartItem> findByUserIdAndProductIdAndSelectedOptionValueIdsJsonAndStatusAndShopOrderIsNullOrderByIdAsc(
+    List<CartItem> findByUserIdAndBranch_IdAndProductIdAndSelectedOptionValueIdsJsonAndStatusAndShopOrderIsNullOrderByIdAsc(
             Long userId,
+            Long branchId,
             Long productId,
             String selectedOptionValueIdsJson,
             CartItemStatus status

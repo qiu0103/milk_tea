@@ -27,14 +27,19 @@ public class CustomerProductController {
     @GetMapping
     public PageResponse<ProductSummaryDto> list(
             @AuthenticationPrincipal AuthUser user,
+            @RequestParam Long branchId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size
     ) {
-        return productService.listOnShelfForCustomer(user, page, size);
+        return productService.listOnShelfForCustomer(user, branchId, page, size);
     }
 
     @GetMapping("/{id}")
-    public ProductDetailDto detail(@AuthenticationPrincipal AuthUser user, @PathVariable Long id) {
-        return productService.getOnShelfForCustomer(user, id);
+    public ProductDetailDto detail(
+            @AuthenticationPrincipal AuthUser user,
+            @RequestParam Long branchId,
+            @PathVariable Long id
+    ) {
+        return productService.getOnShelfForCustomer(user, branchId, id);
     }
 }

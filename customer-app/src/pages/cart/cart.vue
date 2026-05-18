@@ -34,6 +34,7 @@ import { ref, computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { fetchCart, cartTotalAmount, updateCartItemQty, removeCartItem } from '../../utils/cart'
 import { resolveMediaUrl } from '../../utils/media'
+import { getBranchId } from '../../utils/branch'
 
 const lines = ref([])
 const defaultImg =
@@ -44,6 +45,10 @@ const total = computed(() => cartTotalAmount(lines.value))
 onShow(async () => {
   if (!uni.getStorageSync('mt_token')) {
     uni.reLaunch({ url: '/pages/login/login' })
+    return
+  }
+  if (!getBranchId()) {
+    uni.navigateTo({ url: '/pages/branch-pick/branch-pick' })
     return
   }
   await reload()

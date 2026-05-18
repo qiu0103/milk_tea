@@ -33,6 +33,8 @@ public interface ShopOrderRepository extends JpaRepository<ShopOrder, Long> {
 
     Page<ShopOrder> findAllByOrderByCreatedAtDesc(Pageable pageable);
 
+    Page<ShopOrder> findAllByBranch_IdOrderByCreatedAtDesc(Long branchId, Pageable pageable);
+
     /** 仅当仍为待支付时置为已支付，用于支付幂等与并发下最多成功一次。 */
     @Modifying(clearAutomatically = true)
     @Query("""

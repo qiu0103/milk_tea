@@ -5,7 +5,7 @@ INSERT INTO users (username, password_hash, role, created_at)
 VALUES (
   'admin',
   '$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi',
-  'ADMIN',
+  'ADMIN_HQ',
   CURRENT_TIMESTAMP(6)
 )
 ON DUPLICATE KEY UPDATE username = username;

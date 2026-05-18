@@ -13,6 +13,10 @@
       "style": { "navigationBarTitleText": "登录" }
     },
     {
+      "path": "pages/branch-pick/branch-pick",
+      "style": { "navigationBarTitleText": "选择门店" }
+    },
+    {
       "path": "pages/register/register",
       "style": { "navigationBarTitleText": "注册" }
     },

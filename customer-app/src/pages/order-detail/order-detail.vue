@@ -2,6 +2,7 @@
   <view class="page" v-if="order">
     <view class="card">
       <text class="row">订单号 {{ order.orderNo }}</text>
+      <text v-if="order.branchName" class="row sub site">门店 {{ order.branchName }}</text>
       <text class="row">状态 {{ statusText }}</text>
       <text class="row strong">应付 ¥{{ order.totalAmount }}</text>
       <text class="row sub" v-if="order.paidAt">支付时间 {{ order.paidAt }}</text>

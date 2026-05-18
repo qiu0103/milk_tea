@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.milktea.config.OrderProperties;
+import com.milktea.domain.Branch;
 import com.milktea.domain.CartItem;
 import com.milktea.domain.CartItemStatus;
 import com.milktea.domain.OrderCancelReason;
@@ -17,11 +18,13 @@ import com.milktea.domain.ProductShelfStatus;
 import com.milktea.domain.Role;
 import com.milktea.domain.ShopOrder;
 import com.milktea.domain.User;
+import com.milktea.repository.BranchRepository;
 import com.milktea.repository.CartItemRepository;
 import com.milktea.repository.ProductOptionValueRepository;
 import com.milktea.repository.ProductRepository;
 import com.milktea.repository.ShopOrderRepository;
 import com.milktea.repository.UserRepository;
+import com.milktea.security.AdminRoles;
 import com.milktea.security.AuthUser;
 import com.milktea.web.dto.CreateOrderLineRequest;
 import com.milktea.web.dto.CreateOrderRequest;
@@ -120,6 +123,8 @@ public class OrderService {
     private final OrderProperties orderProperties;
     private final UserRepository userRepository;
     private final ProductRepository productRepository;
+    private final BranchRepository branchRepository;
+    private final BranchGateService branchGateService;
     private final TransactionTemplate transactionTemplate;
     private final TransactionTemplate readOnlyPrefetchTemplate;
     private final TransactionTemplate importBatchTxTemplate;
@@ -135,6 +140,8 @@ public class OrderService {
             ObjectMapper objectMapper,
             OrderProperties orderProperties,
             UserRepository userRepository,
+            BranchRepository branchRepository,
+            BranchGateService branchGateService,
             PlatformTransactionManager transactionManager,
             ProductInventoryService productInventoryService,
             UserPointService userPointService
@@ -147,6 +154,8 @@ public class OrderService {
         this.objectMapper = objectMapper;
         this.orderProperties = orderProperties;
         this.userRepository = userRepository;
+        this.branchRepository = branchRepository;
+        this.branchGateService = branchGateService;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.readOnlyPrefetchTemplate = new TransactionTemplate(transactionManager);
@@ -163,14 +172,16 @@ public class OrderService {
         if (user.role() != Role.CUSTOMER) {
             throw ApiException.forbidden("仅顾客可下单");
         }
+        Branch branch = branchGateService.requireOpenBranchForCustomer(req.branchId());
         ShopOrder order = new ShopOrder();
         order.setOrderNo(generateOrderNo());
         order.setUserId(user.id());
+        order.setBranch(branch);
         order.setStatus(OrderStatus.PENDING_PAYMENT);
 
         BigDecimal total = BigDecimal.ZERO;
         for (CreateOrderLineRequest lineReq : req.lines()) {
-            Product p = productService.getSellableProductOrThrow(lineReq.productId());
+            Product p = productService.getSellableProductForBranchOrThrow(branch.getId(), lineReq.productId());
             BigDecimal lineTotal = p.getPrice().multiply(BigDecimal.valueOf(lineReq.quantity()));
             total = total.add(lineTotal);
 
@@ -184,24 +195,22 @@ public class OrderService {
             order.addItem(line);
         }
         order.setTotalAmount(total);
-        consumeMatchingCartLines(user, req);
+        consumeMatchingCartLines(user, branch.getId(), req);
 
-        productInventoryService.deductForNewPendingOrder(order.getItems());
+        productInventoryService.deductForNewPendingOrder(branch.getId(), order.getItems());
         shopOrderRepository.save(order);
         return toDetail(order);
     }
 
-    /**
-     * 使用当前购物车可见明细生成订单。若行仍关联旧订单：待支付会先取消旧单并解除关联；已支付或未支付已关单的会对齐购物车快照后再继续。
-     */
     @Transactional
-    public OrderDetailDto createOrderFromCart(AuthUser user) {
+    public OrderDetailDto createOrderFromCart(AuthUser user, Long branchId) {
         if (user.role() != Role.CUSTOMER) {
             throw ApiException.forbidden("仅顾客可下单");
         }
+        Branch branch = branchGateService.requireOpenBranchForCustomer(branchId);
         List<CartItemStatus> cartStatuses = List.of(CartItemStatus.IN_CART, CartItemStatus.PENDING_PAYMENT);
-        List<CartItem> rows = cartItemRepository.findByUserIdAndStatusInOrderByIdAsc(
-                user.id(), cartStatuses);
+        List<CartItem> rows =
+                cartItemRepository.findByUserIdAndBranch_IdAndStatusInOrderByIdAsc(user.id(), branch.getId(), cartStatuses);
         if (rows.isEmpty()) {
             throw ApiException.badRequest("购物车为空");
         }
@@ -218,7 +227,7 @@ public class OrderService {
             ShopOrder o = shopOrderRepository.findByIdAndUserId(oid, user.id())
                     .orElseThrow(() -> ApiException.forbidden("不可操作他人订单"));
             if (o.getStatus() == OrderStatus.PENDING_PAYMENT) {
-                productInventoryService.releaseForOrderLines(o.getItems());
+                productInventoryService.releaseForOrderLines(o.getBranch().getId(), o.getItems());
                 revertCartItemsForCancelledOrder(oid);
                 o.setStatus(OrderStatus.CANCELLED);
                 o.setCancelledAt(now);
@@ -234,7 +243,7 @@ public class OrderService {
             }
         }
 
-        rows = cartItemRepository.findCheckoutable(user.id(), cartStatuses);
+        rows = cartItemRepository.findCheckoutable(user.id(), branch.getId(), cartStatuses);
         if (rows.isEmpty()) {
             if (initialCartRowCount > 0) {
                 throw ApiException.conflict(
@@ -246,13 +255,15 @@ public class OrderService {
         ShopOrder order = new ShopOrder();
         order.setOrderNo(generateOrderNo());
         order.setUserId(user.id());
+        order.setBranch(branch);
         order.setStatus(OrderStatus.PENDING_PAYMENT);
 
         BigDecimal total = BigDecimal.ZERO;
         for (CartItem row : rows) {
             List<Long> optIds = parseCartOptionIds(row.getSelectedOptionValueIdsJson());
             CreateOrderLineRequest lineReq = new CreateOrderLineRequest(row.getProductId(), row.getQuantity(), optIds);
-            Product p = productService.getSellableProductOrThrow(lineReq.productId());
+            Product p =
+                    productService.getSellableProductForBranchOrThrow(branch.getId(), lineReq.productId());
             BigDecimal lineTotal = p.getPrice().multiply(BigDecimal.valueOf(lineReq.quantity()));
             total = total.add(lineTotal);
 
@@ -266,7 +277,7 @@ public class OrderService {
             order.addItem(line);
         }
         order.setTotalAmount(total);
-        productInventoryService.deductForNewPendingOrder(order.getItems());
+        productInventoryService.deductForNewPendingOrder(branch.getId(), order.getItems());
         shopOrderRepository.save(order);
 
         Instant attachTime = Instant.now();
@@ -295,16 +306,17 @@ public class OrderService {
     /**
      * 「立即购买」生成订单后，抵扣购物车中同款同规格的 {@link CartItemStatus#IN_CART} 行（未关联订单部分），避免支付完成仍看到相同商品待在购物车。
      */
-    private void consumeMatchingCartLines(AuthUser user, CreateOrderRequest req) {
+    private void consumeMatchingCartLines(AuthUser user, Long branchId, CreateOrderRequest req) {
         Instant now = Instant.now();
         List<CartItem> toDelete = new ArrayList<>();
         List<CartItem> toSave = new ArrayList<>();
         for (CreateOrderLineRequest lineReq : req.lines()) {
             int remaining = lineReq.quantity();
             String json = normalizeCartOptionIdsJson(lineReq.selectedOptionValueIds());
-            List<CartItem> candidates = cartItemRepository
-                    .findByUserIdAndProductIdAndSelectedOptionValueIdsJsonAndStatusAndShopOrderIsNullOrderByIdAsc(
-                            user.id(), lineReq.productId(), json, CartItemStatus.IN_CART);
+            List<CartItem> candidates =
+                    cartItemRepository
+                            .findByUserIdAndBranch_IdAndProductIdAndSelectedOptionValueIdsJsonAndStatusAndShopOrderIsNullOrderByIdAsc(
+                                    user.id(), branchId, lineReq.productId(), json, CartItemStatus.IN_CART);
             for (CartItem c : candidates) {
                 if (remaining <= 0) {
                     break;
@@ -376,16 +388,38 @@ public class OrderService {
         return new TeaCalendarDto(requested.getYear(), requested.getMonthValue(), days);
     }
 
-    public PageResponse<OrderDetailDto> listAllForAdmin(int page, int size) {
+    public PageResponse<OrderDetailDto> listForAdminHq(AuthUser viewer, Long branchFilter, int page, int size) {
+        if (!AdminRoles.isHeadquarters(viewer.role())) {
+            throw ApiException.forbidden("无权限");
+        }
         PageRequest pr = PageRequest.of(normalizePage(page), clampSize(size), Sort.by(Sort.Direction.DESC, "createdAt"));
-        Page<ShopOrder> result = shopOrderRepository.findAllByOrderByCreatedAtDesc(pr);
+        Page<ShopOrder> result =
+                branchFilter == null
+                        ? shopOrderRepository.findAllByOrderByCreatedAtDesc(pr)
+                        : shopOrderRepository.findAllByBranch_IdOrderByCreatedAtDesc(branchFilter, pr);
         return mapPage(result);
     }
 
+    public PageResponse<OrderDetailDto> listOrdersForBranchAdmin(AuthUser viewer, int page, int size) {
+        if (!AdminRoles.isBranch(viewer.role()) || viewer.branchId() == null) {
+            throw ApiException.forbidden("无权限");
+        }
+        PageRequest pr = PageRequest.of(normalizePage(page), clampSize(size), Sort.by(Sort.Direction.DESC, "createdAt"));
+        Page<ShopOrder> result =
+                shopOrderRepository.findAllByBranch_IdOrderByCreatedAtDesc(viewer.branchId(), pr);
+        return mapPage(result);
+    }
     public OrderDetailDto getOrder(AuthUser viewer, Long orderId) {
         ShopOrder order = shopOrderRepository.findById(orderId)
                 .orElseThrow(() -> ApiException.notFound("订单不存在"));
-        if (viewer.role() == Role.ADMIN) {
+        if (AdminRoles.isHeadquarters(viewer.role())) {
+            return toDetail(order);
+        }
+        if (AdminRoles.isBranch(viewer.role())) {
+            Long bound = viewer.branchId();
+            if (bound == null || !bound.equals(order.getBranch().getId())) {
+                throw ApiException.forbidden("无权限");
+            }
             return toDetail(order);
         }
         if (viewer.role() == Role.CUSTOMER) {
@@ -480,7 +514,7 @@ public class OrderService {
             throw ApiException.conflict("当前订单状态不可退单");
         }
         adjustUserPointsOrThrow(order.getUserId(), -earned, order.getOrderNo());
-        productInventoryService.releaseForOrderLines(lines);
+        productInventoryService.releaseForOrderLines(order.getBranch().getId(), lines);
         revertPaidCartItemsAfterUserCancelledPaidOrder(orderId);
         ShopOrder result = shopOrderRepository.findByIdAndUserId(orderId, user.id())
                 .orElseThrow(() -> ApiException.forbidden("不可操作他人订单"));
@@ -508,7 +542,7 @@ public class OrderService {
         }
         Instant now = Instant.now();
         for (ShopOrder order : stale) {
-            productInventoryService.releaseForOrderLines(order.getItems());
+            productInventoryService.releaseForOrderLines(order.getBranch().getId(), order.getItems());
             revertCartItemsForCancelledOrder(order.getId());
             order.setStatus(OrderStatus.CANCELLED);
             order.setCancelledAt(now);
@@ -644,6 +678,8 @@ public class OrderService {
         }
         String cancelledAt = o.getCancelledAt() != null ? formatInstant(o.getCancelledAt()) : null;
         String cancelReason = o.getCancelReason() != null ? o.getCancelReason().name() : null;
+        Long branchId = o.getBranch() != null ? o.getBranch().getId() : null;
+        String branchName = o.getBranch() != null ? o.getBranch().getName() : null;
         return new OrderDetailDto(
                 o.getId(),
                 o.getOrderNo(),
@@ -657,6 +693,8 @@ public class OrderService {
                 refundableUntil,
                 cancelledAt,
                 cancelReason,
+                branchId,
+                branchName,
                 items
         );
     }
@@ -1100,6 +1138,9 @@ public class OrderService {
 
         ShopOrder order = new ShopOrder();
         order.setOrderNo(generateOrderNo());
+        Branch defaultBranch =
+                branchRepository.findById(1L).orElseThrow(() -> new IllegalStateException("默认分店(branch_id=1)不存在"));
+        order.setBranch(defaultBranch);
         order.setUserId(user.getId());
         order.setStatus(OrderStatus.PENDING_PAYMENT);
         BigDecimal total = BigDecimal.ZERO;
@@ -1123,7 +1164,7 @@ public class OrderService {
         }
         order.setTotalAmount(total);
         if (target == OrderStatus.PENDING_PAYMENT || target == OrderStatus.PAID) {
-            productInventoryService.deductForNewPendingOrder(order.getItems());
+            productInventoryService.deductForNewPendingOrder(defaultBranch.getId(), order.getItems());
         }
         applyImportedFinalStatus(order, target, paidAt, cancelledAt);
         shopOrderRepository.save(order);

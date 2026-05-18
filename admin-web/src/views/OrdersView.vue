@@ -1,11 +1,23 @@
 <template>
   <div>
-    <div class="toolbar">
+    <div class="toolbar" v-if="isHq">
       <el-button type="primary" @click="importDialog = true">导入订单</el-button>
       <el-button @click="downloadTemplate">下载 CSV 模板</el-button>
+      <el-select
+        v-model="branchFilter"
+        placeholder="筛选网点"
+        clearable
+        filterable
+        style="width: 200px; margin-left: 12px"
+        @change="reloadPageOne"
+      >
+        <el-option v-for="b in branches" :key="b.id" :label="b.name" :value="b.id" />
+      </el-select>
     </div>
+
     <el-table :data="rows" v-loading="loading" border stripe @row-click="onRowClick">
       <el-table-column prop="orderNo" label="订单号" min-width="180" />
+      <el-table-column v-if="isHq" prop="branchName" label="网点" width="140" />
       <el-table-column prop="userId" label="用户ID" width="100" />
       <el-table-column prop="status" label="状态" width="120">
         <template #default="{ row }">
@@ -31,7 +43,7 @@
       <template v-if="detail">
         <p><b>订单号</b> {{ detail.orderNo }}</p>
         <p><b>状态</b> {{ adminStatusLabel(detail.status) }}</p>
-        <p><b>应付</b> {{ detail.totalAmount }}</p>
+        <p v-if="detail.branchName"><b>网点</b> {{ detail.branchName }}</p>
         <p><b>创建</b> {{ detail.createdAt }}</p>
         <p v-if="detail.paidAt"><b>支付时间</b> {{ detail.paidAt }}</p>
         <el-divider />
@@ -92,9 +104,13 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import api from '../api/client'
+import { useAuthStore } from '../stores/auth'
+
+const auth = useAuthStore()
+const isHq = computed(() => auth.isHeadquarters)
 
 const rows = ref([])
 const total = ref(0)
@@ -114,6 +130,24 @@ const importProgressText = ref('正在导入订单数据，请勿关闭窗口或
 
 const POLL_INTERVAL_MS = 1000
 const POLL_DEADLINE_MS = 30 * 60 * 1000
+
+const branches = ref([])
+const branchFilter = ref()
+
+async function loadBranches() {
+  if (!isHq.value) return
+  try {
+    const { data } = await api.get('/admin/branches')
+    branches.value = data || []
+  } catch {
+    branches.value = []
+  }
+}
+
+function reloadPageOne() {
+  page.value = 1
+  load()
+}
 
 function onImportFileChange(file) {
   importFile.value = file.raw || null
@@ -211,9 +245,14 @@ async function submitImport() {
 async function load() {
   loading.value = true
   try {
-    const { data } = await api.get('/admin/orders', {
-      params: { page: page.value - 1, size: size.value }
-    })
+    const params = { page: page.value - 1, size: size.value }
+    let url = '/admin/orders'
+    if (isHq.value) {
+      if (branchFilter.value) params.branchId = branchFilter.value
+    } else {
+      url = '/admin/my-branch/orders'
+    }
+    const { data } = await api.get(url, { params })
     rows.value = data.content
     total.value = data.totalElements
   } catch (e) {
@@ -251,7 +290,8 @@ function optionLine(snapshot) {
 
 async function onRowClick(row) {
   try {
-    const { data } = await api.get(`/admin/orders/${row.id}`)
+    const base = isHq.value ? '/admin/orders' : '/admin/my-branch/orders'
+    const { data } = await api.get(`${base}/${row.id}`)
     detail.value = data
     drawer.value = true
   } catch (e) {
@@ -259,7 +299,10 @@ async function onRowClick(row) {
   }
 }
 
-onMounted(load)
+onMounted(async () => {
+  await loadBranches()
+  await load()
+})
 </script>
 
 <style scoped>

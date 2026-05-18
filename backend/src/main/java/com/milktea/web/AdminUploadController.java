@@ -13,7 +13,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/admin/uploads")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAnyRole('ADMIN_HQ','ADMIN_BRANCH')")
 public class AdminUploadController {
 
     private final FileStorageService fileStorageService;

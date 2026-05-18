@@ -46,17 +46,24 @@ public class AuthService {
         u.setRole(Role.CUSTOMER);
         userRepository.save(u);
         userPointService.initializeForNewUser(u.getId());
-        return new UserBriefDto(u.getId(), u.getUsername(), u.getRole().name());
+        return new UserBriefDto(u.getId(), u.getUsername(), u.getRole().name(), null);
     }
 
     public LoginResponse login(LoginRequest req) {
-        User u = userRepository.findByUsername(req.username())
+        User u = userRepository.findFetchedForLogin(req.username())
                 .orElseThrow(() -> ApiException.badRequest("用户名或密码错误"));
         if (!passwordEncoder.matches(req.password(), u.getPasswordHash())) {
             throw ApiException.badRequest("用户名或密码错误");
         }
-        String token = jwtService.createToken(u.getId(), u.getUsername(), u.getRole().name());
-        UserBriefDto brief = new UserBriefDto(u.getId(), u.getUsername(), u.getRole().name());
+        if (u.getRole() == Role.ADMIN_BRANCH && u.getBranch() == null) {
+            throw ApiException.forbidden("网点账号未绑定分店");
+        }
+        Long branchId =
+                u.getBranch() != null ? u.getBranch().getId() : null;
+        String token =
+                jwtService.createToken(u.getId(), u.getUsername(), u.getRole().name(), branchId);
+        UserBriefDto brief =
+                new UserBriefDto(u.getId(), u.getUsername(), u.getRole().name(), branchId);
         return new LoginResponse(token, brief);
     }
 

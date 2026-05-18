@@ -25,17 +25,19 @@ public class JwtService {
         this.key = Keys.hmacShaKeyFor(bytes);
     }
 
-    public String createToken(Long userId, String username, String role) {
+    public String createToken(Long userId, String username, String role, Long branchId) {
         Date now = new Date();
         Date exp = new Date(now.getTime() + properties.getExpirationMs());
-        return Jwts.builder()
+        var b = Jwts.builder()
                 .subject(String.valueOf(userId))
                 .claim("username", username)
                 .claim("role", role)
                 .issuedAt(now)
-                .expiration(exp)
-                .signWith(key)
-                .compact();
+                .expiration(exp);
+        if (branchId != null) {
+            b.claim("branchId", branchId);
+        }
+        return b.signWith(key).compact();
     }
 
     public Claims parse(String token) {

@@ -2,6 +2,15 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import api from '../api/client'
 
+/** 后端角色：{@code ADMIN_HQ} 总部；{@code ADMIN_BRANCH} 网点；历史库可能仍为 {@code ADMIN}。 */
+function isHeadquartersRole(role) {
+  return role === 'ADMIN_HQ' || role === 'ADMIN'
+}
+
+function isBranchStaffRole(role) {
+  return role === 'ADMIN_BRANCH'
+}
+
 export const useAuthStore = defineStore('auth', () => {
   const token = ref(localStorage.getItem('mt_admin_token') || '')
   const user = ref(null)
@@ -14,12 +23,17 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  const isAdmin = computed(() => user.value?.role === 'ADMIN')
+  const role = computed(() => user.value?.role || '')
+  const isAdmin = computed(() => isHeadquartersRole(role.value) || isBranchStaffRole(role.value))
+  const isHeadquarters = computed(() => isHeadquartersRole(role.value))
+  const isBranchStaff = computed(() => isBranchStaffRole(role.value))
+  const branchId = computed(() => user.value?.branchId ?? null)
 
   async function login(username, password) {
     const { data } = await api.post('/auth/login', { username, password })
-    if (data.user.role !== 'ADMIN') {
-      throw new Error('非管理员账号，请使用后台账号登录')
+    const r = data.user.role
+    if (!isHeadquartersRole(r) && !isBranchStaffRole(r)) {
+      throw new Error('请使用后台账号（总部或网点）登录')
     }
     token.value = data.token
     user.value = data.user
@@ -40,5 +54,5 @@ export const useAuthStore = defineStore('auth', () => {
     api.defaults.headers.common.Authorization = `Bearer ${token.value}`
   }
 
-  return { token, user, isAdmin, login, logout }
+  return { token, user, role, isAdmin, isHeadquarters, isBranchStaff, branchId, login, logout }
 })

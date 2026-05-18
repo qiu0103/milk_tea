@@ -43,8 +43,11 @@ public class CustomerOrderController {
     /** 使用服务端购物车明细下单；若行仍挂在旧订单上，会先按订单状态对齐（取消待支付、解绑已关单、补写已支付快照）再继续。 */
     @PostMapping("/from-cart")
     @ResponseStatus(HttpStatus.CREATED)
-    public OrderDetailDto createFromCart(@AuthenticationPrincipal AuthUser user) {
-        return orderService.createOrderFromCart(user);
+    public OrderDetailDto createFromCart(
+            @AuthenticationPrincipal AuthUser user,
+            @RequestParam Long branchId
+    ) {
+        return orderService.createOrderFromCart(user, branchId);
     }
 
     @GetMapping
