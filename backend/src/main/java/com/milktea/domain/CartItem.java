@@ -40,9 +40,10 @@ public class CartItem {
     @Column(nullable = false, length = 24)
     private CartItemStatus status = CartItemStatus.IN_CART;
 
+    /** 与该购物车行对应的订单；不使用属性名 {@code order}，避免 JPQL/HQL 保留字导致查询异常。 */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "order_id")
-    private ShopOrder order;
+    private ShopOrder shopOrder;
 
     @Column(name = "product_name_snapshot", nullable = false, length = 200)
     private String productNameSnapshot;
@@ -110,12 +111,12 @@ public class CartItem {
         this.status = status;
     }
 
-    public ShopOrder getOrder() {
-        return order;
+    public ShopOrder getShopOrder() {
+        return shopOrder;
     }
 
-    public void setOrder(ShopOrder order) {
-        this.order = order;
+    public void setShopOrder(ShopOrder shopOrder) {
+        this.shopOrder = shopOrder;
     }
 
     public String getProductNameSnapshot() {

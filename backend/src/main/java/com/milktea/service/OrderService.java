@@ -69,7 +69,6 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -182,6 +181,7 @@ public class OrderService {
             order.addItem(line);
         }
         order.setTotalAmount(total);
+        consumeMatchingCartLines(user, req);
 
         productInventoryService.deductForNewPendingOrder(order.getItems());
         shopOrderRepository.save(order);
@@ -189,21 +189,23 @@ public class OrderService {
     }
 
     /**
-     * 使用当前购物车可见明细生成订单。若行仍关联未支付订单，会先取消该订单并解除关联，再下单。
+     * 使用当前购物车可见明细生成订单。若行仍关联旧订单：待支付会先取消旧单并解除关联；已支付或未支付已关单的会对齐购物车快照后再继续。
      */
     @Transactional
     public OrderDetailDto createOrderFromCart(AuthUser user) {
         if (user.role() != Role.CUSTOMER) {
             throw ApiException.forbidden("仅顾客可下单");
         }
+        List<CartItemStatus> cartStatuses = List.of(CartItemStatus.IN_CART, CartItemStatus.PENDING_PAYMENT);
         List<CartItem> rows = cartItemRepository.findByUserIdAndStatusInOrderByIdAsc(
-                user.id(), EnumSet.of(CartItemStatus.IN_CART, CartItemStatus.PENDING_PAYMENT));
+                user.id(), cartStatuses);
         if (rows.isEmpty()) {
             throw ApiException.badRequest("购物车为空");
         }
+        int initialCartRowCount = rows.size();
 
         Set<Long> pendingOrderIds = rows.stream()
-                .map(CartItem::getOrder)
+                .map(CartItem::getShopOrder)
                 .filter(Objects::nonNull)
                 .map(ShopOrder::getId)
                 .collect(Collectors.toSet());
@@ -212,24 +214,29 @@ public class OrderService {
         for (Long oid : pendingOrderIds) {
             ShopOrder o = shopOrderRepository.findByIdAndUserId(oid, user.id())
                     .orElseThrow(() -> ApiException.forbidden("不可操作他人订单"));
-            if (o.getStatus() != OrderStatus.PENDING_PAYMENT) {
-                throw ApiException.conflict("购物车数据已过期，请刷新后重试");
+            if (o.getStatus() == OrderStatus.PENDING_PAYMENT) {
+                productInventoryService.releaseForOrderLines(o.getItems());
+                revertCartItemsForCancelledOrder(oid);
+                o.setStatus(OrderStatus.CANCELLED);
+                o.setCancelledAt(now);
+                o.setCancelReason(OrderCancelReason.USER_CANCEL);
+                o.setUpdatedAt(now);
+                shopOrderRepository.save(o);
+            } else if (o.getStatus() == OrderStatus.PAID) {
+                // 购物车行未及时标为 PAID 时与用户端展示不一致：对齐后这些行将不再出现在下单候选中
+                markCartItemsPaidForOrder(oid);
+            } else {
+                // CANCELLED / USER_CANCELLED_AFTER_PAY 等：仅解绑购物车，不再动库存（关单时已处理）
+                revertCartItemsForCancelledOrder(oid);
             }
-            productInventoryService.releaseForOrderLines(o.getItems());
-            revertCartItemsForCancelledOrder(oid);
-            o.setStatus(OrderStatus.CANCELLED);
-            o.setCancelledAt(now);
-            o.setCancelReason(OrderCancelReason.USER_CANCEL);
-            o.setUpdatedAt(now);
-            shopOrderRepository.save(o);
         }
 
-        rows = cartItemRepository.findByUserIdAndStatusInOrderByIdAsc(
-                        user.id(), EnumSet.of(CartItemStatus.IN_CART, CartItemStatus.PENDING_PAYMENT))
-                .stream()
-                .filter(c -> c.getOrder() == null)
-                .toList();
+        rows = cartItemRepository.findCheckoutable(user.id(), cartStatuses);
         if (rows.isEmpty()) {
+            if (initialCartRowCount > 0) {
+                throw ApiException.conflict(
+                        "没有可提交的购物车明细（可能已与历史订单同步），请返回购物车下拉刷新后再试");
+            }
             throw ApiException.badRequest("购物车为空");
         }
 
@@ -261,13 +268,61 @@ public class OrderService {
 
         Instant attachTime = Instant.now();
         for (CartItem row : rows) {
-            row.setOrder(order);
+            row.setShopOrder(order);
             row.setStatus(CartItemStatus.PENDING_PAYMENT);
             row.setUpdatedAt(attachTime);
         }
         cartItemRepository.saveAll(rows);
 
         return toDetail(order);
+    }
+
+    /** 与 {@link CartService} 中加购时对选项 JSON 的规则一致：升序序列化后与购物车行比对。 */
+    private String normalizeCartOptionIdsJson(List<Long> ids) {
+        try {
+            List<Long> sorted = (ids == null ? List.<Long>of() : ids.stream()
+                    .sorted(Comparator.nullsLast(Long::compareTo))
+                    .toList());
+            return objectMapper.writeValueAsString(sorted);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("序列化购物车选项失败", e);
+        }
+    }
+
+    /**
+     * 「立即购买」生成订单后，抵扣购物车中同款同规格的 {@link CartItemStatus#IN_CART} 行（未关联订单部分），避免支付完成仍看到相同商品待在购物车。
+     */
+    private void consumeMatchingCartLines(AuthUser user, CreateOrderRequest req) {
+        Instant now = Instant.now();
+        List<CartItem> toDelete = new ArrayList<>();
+        List<CartItem> toSave = new ArrayList<>();
+        for (CreateOrderLineRequest lineReq : req.lines()) {
+            int remaining = lineReq.quantity();
+            String json = normalizeCartOptionIdsJson(lineReq.selectedOptionValueIds());
+            List<CartItem> candidates = cartItemRepository
+                    .findByUserIdAndProductIdAndSelectedOptionValueIdsJsonAndStatusAndShopOrderIsNullOrderByIdAsc(
+                            user.id(), lineReq.productId(), json, CartItemStatus.IN_CART);
+            for (CartItem c : candidates) {
+                if (remaining <= 0) {
+                    break;
+                }
+                int take = Math.min(c.getQuantity(), remaining);
+                if (take == c.getQuantity()) {
+                    toDelete.add(c);
+                } else {
+                    c.setQuantity(c.getQuantity() - take);
+                    c.setUpdatedAt(now);
+                    toSave.add(c);
+                }
+                remaining -= take;
+            }
+        }
+        if (!toDelete.isEmpty()) {
+            cartItemRepository.deleteAll(toDelete);
+        }
+        if (!toSave.isEmpty()) {
+            cartItemRepository.saveAll(toSave);
+        }
     }
 
     /** 校验可售商品规格并生成快照 JSON（无规格为 {@code null}），供购物车写入展示文案与后端校验共用。 */
@@ -347,6 +402,7 @@ public class OrderService {
         ShopOrder order = shopOrderRepository.findByIdAndUserId(orderId, user.id())
                 .orElseThrow(() -> ApiException.forbidden("不可操作他人订单"));
         if (order.getStatus() == OrderStatus.PAID) {
+            markCartItemsPaidForOrder(orderId);
             return new PayResultDto(order.getId(), order.getOrderNo(), order.getStatus().name(), true);
         }
         if (order.getStatus() != OrderStatus.PENDING_PAYMENT) {
@@ -366,6 +422,7 @@ public class OrderService {
             ShopOrder fresh = shopOrderRepository.findByIdAndUserId(orderId, user.id())
                     .orElseThrow(() -> ApiException.forbidden("不可操作他人订单"));
             if (fresh.getStatus() == OrderStatus.PAID) {
+                markCartItemsPaidForOrder(orderId);
                 return new PayResultDto(fresh.getId(), fresh.getOrderNo(), fresh.getStatus().name(), true);
             }
             throw ApiException.conflict("订单状态不可支付");
@@ -470,54 +527,19 @@ public class OrderService {
     }
 
     private void markCartItemsPaidForOrder(Long orderId) {
-        List<CartItem> items = cartItemRepository.findByOrderId(orderId);
-        if (items.isEmpty()) {
-            return;
-        }
         Instant now = Instant.now();
-        for (CartItem c : items) {
-            if (c.getStatus() == CartItemStatus.PAID) {
-                continue;
-            }
-            c.setStatus(CartItemStatus.PAID);
-            c.setUpdatedAt(now);
-        }
-        cartItemRepository.saveAll(items);
+        cartItemRepository.updateCartItemsToPaidForOrder(orderId, CartItemStatus.PAID, now);
     }
 
     /** 已支付订单被用户限时退单后，恢复购物车行为 PAID 的行 */
     private void revertPaidCartItemsAfterUserCancelledPaidOrder(Long orderId) {
-        List<CartItem> items = cartItemRepository.findByOrderId(orderId);
-        if (items.isEmpty()) {
-            return;
-        }
         Instant now = Instant.now();
-        for (CartItem c : items) {
-            if (c.getStatus() != CartItemStatus.PAID) {
-                continue;
-            }
-            c.setStatus(CartItemStatus.IN_CART);
-            c.setOrder(null);
-            c.setUpdatedAt(now);
-        }
-        cartItemRepository.saveAll(items);
+        cartItemRepository.unlinkPaidCartItemsBackToCart(orderId, CartItemStatus.IN_CART, CartItemStatus.PAID, now);
     }
 
     private void revertCartItemsForCancelledOrder(Long orderId) {
-        List<CartItem> items = cartItemRepository.findByOrderId(orderId);
-        if (items.isEmpty()) {
-            return;
-        }
         Instant now = Instant.now();
-        for (CartItem c : items) {
-            if (c.getStatus() == CartItemStatus.PAID) {
-                continue;
-            }
-            c.setStatus(CartItemStatus.IN_CART);
-            c.setOrder(null);
-            c.setUpdatedAt(now);
-        }
-        cartItemRepository.saveAll(items);
+        cartItemRepository.unlinkNonPaidCartItemsFromOrder(orderId, CartItemStatus.IN_CART, CartItemStatus.PAID, now);
     }
 
     private String generateOrderNo() {

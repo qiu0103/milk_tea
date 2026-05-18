@@ -5,6 +5,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.milktea.domain.CartItem;
 import com.milktea.domain.CartItemStatus;
+import com.milktea.domain.OrderStatus;
 import com.milktea.domain.Product;
 import com.milktea.domain.Role;
 import com.milktea.repository.CartItemRepository;
@@ -19,7 +20,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.Comparator;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -46,8 +46,8 @@ public class CartService {
 
     public List<CartLineDto> listInCart(AuthUser user) {
         requireCustomer(user);
-        var statuses = EnumSet.of(CartItemStatus.IN_CART, CartItemStatus.PENDING_PAYMENT);
-        return cartItemRepository.findByUserIdAndStatusInOrderByIdAsc(user.id(), statuses).stream()
+        List<CartItemStatus> statuses = List.of(CartItemStatus.IN_CART, CartItemStatus.PENDING_PAYMENT);
+        return cartItemRepository.findVisibleForCustomer(user.id(), statuses, OrderStatus.PENDING_PAYMENT).stream()
                 .map(this::toDto)
                 .toList();
     }
@@ -61,7 +61,7 @@ public class CartService {
         String label = labelsFromSnapshot(snapshotJson);
 
         Instant now = Instant.now();
-        var existing = cartItemRepository.findByUserIdAndProductIdAndSelectedOptionValueIdsJsonAndStatusAndOrderIsNull(
+        var existing = cartItemRepository.findByUserIdAndProductIdAndSelectedOptionValueIdsJsonAndStatusAndShopOrderIsNull(
                 user.id(), req.productId(), json, CartItemStatus.IN_CART);
         if (existing.isPresent()) {
             CartItem c = existing.get();
@@ -91,7 +91,7 @@ public class CartService {
         requireCustomer(user);
         CartItem c = cartItemRepository.findByIdAndUserId(cartItemId, user.id())
                 .orElseThrow(() -> ApiException.notFound("购物车项不存在"));
-        if (c.getOrder() != null) {
+        if (c.getShopOrder() != null) {
             throw ApiException.conflict("该商品已关联待支付订单，请先完成支付后再修改");
         }
         if (c.getStatus() != CartItemStatus.IN_CART) {
@@ -113,7 +113,7 @@ public class CartService {
         requireCustomer(user);
         CartItem c = cartItemRepository.findByIdAndUserId(cartItemId, user.id())
                 .orElseThrow(() -> ApiException.notFound("购物车项不存在"));
-        if (c.getOrder() != null) {
+        if (c.getShopOrder() != null) {
             throw ApiException.conflict("该商品已关联待支付订单，请先完成支付后再删除");
         }
         if (c.getStatus() != CartItemStatus.IN_CART) {
@@ -129,7 +129,7 @@ public class CartService {
     }
 
     private CartLineDto toDto(CartItem c) {
-        Long lockedOrderId = c.getOrder() != null ? c.getOrder().getId() : null;
+        Long lockedOrderId = c.getShopOrder() != null ? c.getShopOrder().getId() : null;
         return new CartLineDto(
                 c.getId(),
                 c.getProductId(),
