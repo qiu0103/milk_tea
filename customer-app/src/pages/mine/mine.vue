@@ -39,6 +39,10 @@
         <text class="label">积分商城</text>
         <text class="chev-r">›</text>
       </view>
+      <view class="row" @click="goMyCoupons">
+        <text class="label">我的优惠券</text>
+        <text class="chev-r">›</text>
+      </view>
       <view class="row danger" @click="logout">
         <text class="label">退出登录</text>
       </view>
@@ -163,6 +167,10 @@ function goOrders() {
 
 function goPointsMall() {
   uni.navigateTo({ url: '/pages/points-mall/points-mall' })
+}
+
+function goMyCoupons() {
+  uni.navigateTo({ url: '/pages/my-coupons/my-coupons' })
 }
 
 function logout() {

@@ -47,6 +47,10 @@
     {
       "path": "pages/exchange-history/exchange-history",
       "style": { "navigationBarTitleText": "兑换记录" }
+    },
+    {
+      "path": "pages/my-coupons/my-coupons",
+      "style": { "navigationBarTitleText": "我的优惠券" }
     }
   ],
   "tabBar": {

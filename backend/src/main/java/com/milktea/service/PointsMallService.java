@@ -16,6 +16,7 @@ import com.milktea.repository.UserRepository;
 import com.milktea.security.AuthUser;
 import com.milktea.domain.Role;
 import com.milktea.web.dto.ExchangeableCouponDto;
+import com.milktea.web.dto.MyCouponDto;
 import com.milktea.web.dto.PageResponse;
 import com.milktea.web.dto.PointLogEntryDto;
 import com.milktea.web.dto.RedeemCouponResponse;
@@ -27,6 +28,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -93,6 +95,25 @@ public class PointsMallService {
         return mapExchangePage(result);
     }
 
+    public PageResponse<MyCouponDto> listMyCoupons(AuthUser user, int page, int size) {
+        ensureCustomer(user);
+        userRepository.findById(user.id()).orElseThrow(() -> ApiException.notFound("用户不存在"));
+        PageRequest pr = PageRequest.of(normalizePage(page), clampSize(size), Sort.by(Sort.Direction.DESC, "obtainedAt"));
+        Page<UserCoupon> result = userCouponRepository.findByUser_IdOrderByObtainedAtDesc(user.id(), pr);
+        LocalDate today = LocalDate.now(BUSINESS_ZONE);
+        List<MyCouponDto> content = result.getContent().stream()
+                .map(uc -> toMyCouponDto(uc, today))
+                .toList();
+        return new PageResponse<>(
+                content,
+                result.getTotalElements(),
+                result.getNumber(),
+                result.getSize(),
+                result.getTotalPages(),
+                result.isLast()
+        );
+    }
+
     @Transactional
     public RedeemCouponResponse redeemCoupon(AuthUser user, long couponId) {
         ensureCustomer(user);
@@ -142,6 +163,37 @@ public class PointsMallService {
 
         int remaining = userPointService.getTotalPointsOrMigrate(user.id());
         return new RedeemCouponResponse(exchangeNo, remaining);
+    }
+
+    private MyCouponDto toMyCouponDto(UserCoupon uc, LocalDate today) {
+        Coupon c = uc.getCoupon();
+        String title = c != null ? c.getTitle() : "优惠券";
+        BigDecimal amount = uc.getDeductAmountSnapshot();
+        String validUntil = uc.getValidUntilSnapshot().toString();
+        String display = resolveCouponDisplayStatus(uc, today);
+        String obtainedAt = uc.getObtainedAt().toString();
+        return new MyCouponDto(
+                uc.getId(),
+                title,
+                amount,
+                validUntil,
+                display,
+                obtainedAt,
+                uc.getUsedOrderId()
+        );
+    }
+
+    private static String resolveCouponDisplayStatus(UserCoupon uc, LocalDate today) {
+        if (uc.getStatus() == UserCouponStatus.USED) {
+            return "已使用";
+        }
+        if (uc.getStatus() == UserCouponStatus.EXPIRED) {
+            return "已失效";
+        }
+        if (uc.getValidUntilSnapshot().isBefore(today)) {
+            return "已失效";
+        }
+        return "待使用";
     }
 
     private ExchangeableCouponDto toExchangeableDto(Coupon c) {

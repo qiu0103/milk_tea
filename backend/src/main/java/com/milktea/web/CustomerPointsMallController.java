@@ -3,6 +3,7 @@ package com.milktea.web;
 import com.milktea.security.AuthUser;
 import com.milktea.service.PointsMallService;
 import com.milktea.web.dto.ExchangeableCouponDto;
+import com.milktea.web.dto.MyCouponDto;
 import com.milktea.web.dto.PageResponse;
 import com.milktea.web.dto.PointLogEntryDto;
 import com.milktea.web.dto.RedeemCouponRequest;
@@ -60,5 +61,14 @@ public class CustomerPointsMallController {
             @RequestParam(defaultValue = "10") int size
     ) {
         return pointsMallService.listMyExchanges(user, page, size);
+    }
+
+    @GetMapping("/me/coupons")
+    public PageResponse<MyCouponDto> myCoupons(
+            @AuthenticationPrincipal AuthUser user,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size
+    ) {
+        return pointsMallService.listMyCoupons(user, page, size);
     }
 }
