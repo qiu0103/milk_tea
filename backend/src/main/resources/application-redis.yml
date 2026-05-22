@@ -1,0 +1,8 @@
+# 启用 Redis 销量榜（二选一）：
+#   spring.profiles.active=redis
+#   MILKTEA_REPORT_REDIS_ENABLED=true
+# 本 profile 会打开 enabled；取消 Redis 自动配置排除见 application.yml 中 on-property 段。
+milktea:
+  report:
+    redis:
+      enabled: true

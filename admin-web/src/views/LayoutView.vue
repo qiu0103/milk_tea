@@ -1,6 +1,6 @@
 <template>
-  <el-container class="layout">
-    <el-header class="header">
+  <el-container class="layout" :class="{ 'layout-fullscreen': isFullscreen }">
+    <el-header v-if="!isFullscreen" class="header">
       <span class="title">奶茶管理台</span>
       <div class="right">
         <span v-if="auth.isBranchStaff && auth.branchId" class="tag">网点账号</span>
@@ -9,7 +9,7 @@
       </div>
     </el-header>
     <el-container>
-      <el-aside width="240px" class="aside">
+      <el-aside v-if="!isFullscreen" width="240px" class="aside">
         <el-menu :default-active="active" router>
           <template v-if="auth.isHeadquarters">
             <el-sub-menu index="hq">
@@ -18,6 +18,8 @@
               <el-menu-item index="/branches">网点管理</el-menu-item>
               <el-menu-item index="/coupons">优惠券</el-menu-item>
               <el-menu-item index="/orders">全部订单</el-menu-item>
+              <el-menu-item index="/branch-daily-top">网点销量榜</el-menu-item>
+              <el-menu-item index="/branch-sales-live">销量实时大屏</el-menu-item>
             </el-sub-menu>
           </template>
           <template v-else>
@@ -26,7 +28,7 @@
           </template>
         </el-menu>
       </el-aside>
-      <el-main>
+      <el-main :class="{ 'main-fullscreen': isFullscreen }">
         <router-view />
       </el-main>
     </el-container>
@@ -42,6 +44,7 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const active = computed(() => route.path)
+const isFullscreen = computed(() => route.meta.fullscreen === true)
 
 function logout() {
   auth.logout()
@@ -83,5 +86,12 @@ function logout() {
 .aside {
   background: #fff;
   border-right: 1px solid #eee;
+}
+.layout-fullscreen {
+  min-height: 100vh;
+}
+.main-fullscreen {
+  padding: 0;
+  overflow: hidden;
 }
 </style>

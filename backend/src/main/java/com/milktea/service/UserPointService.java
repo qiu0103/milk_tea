@@ -35,15 +35,7 @@ public class UserPointService {
      */
     @Transactional
     public void initializeForNewUser(Long userId) {
-        if (userPointRepository.existsById(userId)) {
-            return;
-        }
-        User ref = userRepository.getReferenceById(userId);
-        UserPoint row = new UserPoint();
-        row.setUser(ref);
-        row.setTotalPoints(0);
-        row.setUpdatedAt(Instant.now());
-        userPointRepository.save(row);
+        insertIfAbsent(userId, 0);
     }
 
     /**
@@ -53,12 +45,8 @@ public class UserPointService {
     public int getTotalPointsOrMigrate(Long userId) {
         return userPointRepository.findById(userId).map(UserPoint::getTotalPoints).orElseGet(() -> {
             User u = userRepository.findById(userId).orElseThrow(() -> ApiException.notFound("用户不存在"));
-            UserPoint row = new UserPoint();
-            row.setUser(u);
-            row.setTotalPoints(u.getPoints());
-            row.setUpdatedAt(Instant.now());
-            userPointRepository.save(row);
-            return row.getTotalPoints();
+            insertIfAbsent(userId, u.getPoints());
+            return userPointRepository.findById(userId).map(UserPoint::getTotalPoints).orElse(u.getPoints());
         });
     }
 
@@ -76,14 +64,17 @@ public class UserPointService {
         if (delta == 0) {
             return getTotalPointsOrMigrate(userId);
         }
-        ensureRowExists(userId);
         Instant now = Instant.now();
-        int updated = userPointRepository.adjustByDelta(userId, delta, now);
+        int updated = applyDelta(userId, delta, now);
         if (updated != 1) {
             if (delta < 0) {
                 throw ApiException.conflict("积分不足");
             }
-            throw ApiException.pointsUpdateFailed("用户积分更新失败");
+            insertIfAbsent(userId, legacyPointsOf(userId));
+            updated = userPointRepository.adjustByDelta(userId, delta, now);
+            if (updated != 1) {
+                throw ApiException.pointsUpdateFailed("用户积分更新失败");
+            }
         }
         UserPoint fresh = userPointRepository.findById(userId).orElseThrow();
         UserPointLog log = new UserPointLog();
@@ -98,10 +89,16 @@ public class UserPointService {
         return fresh.getTotalPoints();
     }
 
-    private void ensureRowExists(Long userId) {
-        if (userPointRepository.existsById(userId)) {
-            return;
-        }
-        getTotalPointsOrMigrate(userId);
+    private int applyDelta(Long userId, int delta, Instant now) {
+        insertIfAbsent(userId, legacyPointsOf(userId));
+        return userPointRepository.adjustByDelta(userId, delta, now);
+    }
+
+    private void insertIfAbsent(Long userId, int initialPoints) {
+        userPointRepository.insertIfAbsent(userId, initialPoints, Instant.now());
+    }
+
+    private int legacyPointsOf(Long userId) {
+        return userRepository.findById(userId).map(User::getPoints).orElse(0);
     }
 }

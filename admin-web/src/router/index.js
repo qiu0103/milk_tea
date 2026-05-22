@@ -22,7 +22,19 @@ const routes = [
         meta: { branchOnly: true }
       },
       { path: 'coupons', name: 'coupons', component: () => import('../views/CouponsView.vue'), meta: { hqOnly: true } },
-      { path: 'orders', name: 'orders', component: () => import('../views/OrdersView.vue') }
+      { path: 'orders', name: 'orders', component: () => import('../views/OrdersView.vue') },
+      {
+        path: 'branch-daily-top',
+        name: 'branch-daily-top',
+        component: () => import('../views/BranchDailyTopView.vue'),
+        meta: { hqOnly: true }
+      },
+      {
+        path: 'branch-sales-live',
+        name: 'branch-sales-live',
+        component: () => import('../views/BranchSalesLiveScreen.vue'),
+        meta: { hqOnly: true, fullscreen: true }
+      }
     ]
   }
 ]

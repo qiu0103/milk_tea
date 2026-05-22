@@ -72,4 +72,38 @@ public interface ShopOrderRepository extends JpaRepository<ShopOrder, Long> {
             @Param("cancelReason") OrderCancelReason cancelReason,
             @Param("updatedAt") Instant updatedAt
     );
+
+    @Query(value = """
+            SELECT b.id, b.name,
+                   COUNT(o.id),
+                   COALESCE(SUM(o.total_amount), 0)
+            FROM orders o
+            INNER JOIN branches b ON b.id = o.branch_id AND b.deleted = 0
+            WHERE o.status = 'PAID'
+              AND o.paid_at >= :rangeStart AND o.paid_at < :rangeEnd
+            GROUP BY b.id, b.name
+            ORDER BY COUNT(o.id) DESC, b.id ASC
+            LIMIT :limit
+            """, nativeQuery = true)
+    List<Object[]> findBranchSalesTopInRange(
+            @Param("rangeStart") Instant rangeStart,
+            @Param("rangeEnd") Instant rangeEnd,
+            @Param("limit") int limit
+    );
+
+    @Query(value = """
+            SELECT b.id,
+                   COUNT(o.id),
+                   COALESCE(SUM(o.total_amount), 0)
+            FROM orders o
+            INNER JOIN branches b ON b.id = o.branch_id AND b.deleted = 0
+            WHERE o.status = 'PAID'
+              AND o.paid_at >= :rangeStart AND o.paid_at < :rangeEnd
+            GROUP BY b.id
+            ORDER BY COUNT(o.id) DESC, b.id ASC
+            """, nativeQuery = true)
+    List<Object[]> findBranchSalesAggregatesInRange(
+            @Param("rangeStart") Instant rangeStart,
+            @Param("rangeEnd") Instant rangeEnd
+    );
 }

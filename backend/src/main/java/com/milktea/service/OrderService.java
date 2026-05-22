@@ -24,6 +24,7 @@ import com.milktea.repository.ProductOptionValueRepository;
 import com.milktea.repository.ProductRepository;
 import com.milktea.repository.ShopOrderRepository;
 import com.milktea.repository.UserRepository;
+import com.milktea.service.rank.BranchSalesRankRedisWriter;
 import com.milktea.security.AdminRoles;
 import com.milktea.security.AuthUser;
 import com.milktea.web.dto.CreateOrderLineRequest;
@@ -41,6 +42,7 @@ import com.alibaba.excel.EasyExcel;
 import com.alibaba.excel.context.AnalysisContext;
 import com.alibaba.excel.exception.ExcelAnalysisException;
 import com.alibaba.excel.event.AnalysisEventListener;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -52,6 +54,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.hibernate.Hibernate;
 
@@ -130,6 +134,7 @@ public class OrderService {
     private final TransactionTemplate importBatchTxTemplate;
     private final ProductInventoryService productInventoryService;
     private final UserPointService userPointService;
+    private final ObjectProvider<BranchSalesRankRedisWriter> rankRedisWriter;
 
     public OrderService(
             ShopOrderRepository shopOrderRepository,
@@ -144,7 +149,8 @@ public class OrderService {
             BranchGateService branchGateService,
             PlatformTransactionManager transactionManager,
             ProductInventoryService productInventoryService,
-            UserPointService userPointService
+            UserPointService userPointService,
+            ObjectProvider<BranchSalesRankRedisWriter> rankRedisWriter
     ) {
         this.shopOrderRepository = shopOrderRepository;
         this.cartItemRepository = cartItemRepository;
@@ -165,6 +171,28 @@ public class OrderService {
         this.importBatchTxTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRED);
         this.productInventoryService = productInventoryService;
         this.userPointService = userPointService;
+        this.rankRedisWriter = rankRedisWriter;
+    }
+
+    private void afterCommit(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
+    }
+
+    private void notifyRankPaid(Long orderId) {
+        afterCommit(() -> rankRedisWriter.ifAvailable(w -> w.applyPaidOrder(orderId)));
+    }
+
+    private void notifyRankCancelledAfterPay(Long orderId) {
+        afterCommit(() -> rankRedisWriter.ifAvailable(w -> w.applyCancelledAfterPay(orderId)));
     }
 
     @Transactional
@@ -466,6 +494,7 @@ public class OrderService {
         }
         markCartItemsPaidForOrder(orderId);
         adjustUserPointsOrThrow(order.getUserId(), earned, order.getOrderNo());
+        notifyRankPaid(orderId);
         return new PayResultDto(order.getId(), order.getOrderNo(), OrderStatus.PAID.name(), false);
     }
 
@@ -516,6 +545,7 @@ public class OrderService {
         adjustUserPointsOrThrow(order.getUserId(), -earned, order.getOrderNo());
         productInventoryService.releaseForOrderLines(order.getBranch().getId(), lines);
         revertPaidCartItemsAfterUserCancelledPaidOrder(orderId);
+        notifyRankCancelledAfterPay(orderId);
         ShopOrder result = shopOrderRepository.findByIdAndUserId(orderId, user.id())
                 .orElseThrow(() -> ApiException.forbidden("不可操作他人订单"));
         return toDetail(result);
@@ -1168,6 +1198,9 @@ public class OrderService {
         }
         applyImportedFinalStatus(order, target, paidAt, cancelledAt);
         shopOrderRepository.save(order);
+        if (target == OrderStatus.PAID) {
+            notifyRankPaid(order.getId());
+        }
     }
 
     private static void validateImportTargetStatus(OrderStatus target, Instant paidAt) {

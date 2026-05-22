@@ -26,4 +26,22 @@ public interface UserPointRepository extends JpaRepository<UserPoint, Long> {
             @Param("delta") int delta,
             @Param("now") Instant now
     );
+
+    /**
+     * 并发安全地创建积分汇总行：已存在则忽略（MySQL / H2 MySQL 模式）。
+     */
+    @Modifying
+    @Query(
+            value = """
+                    INSERT INTO user_point (user_id, total_points, updated_at)
+                    VALUES (:userId, :initialPoints, :now)
+                    ON DUPLICATE KEY UPDATE user_id = user_id
+                    """,
+            nativeQuery = true
+    )
+    void insertIfAbsent(
+            @Param("userId") Long userId,
+            @Param("initialPoints") int initialPoints,
+            @Param("now") Instant now
+    );
 }
