@@ -30,6 +30,9 @@ public class BranchSalesRankLiveService {
         this.redisReader = redisReader;
     }
 
+
+
+    //网点实时销量榜
     public DailyBranchTopLiveResponse getLiveTop(ReportPeriod period, int limit) {
         if (!properties.isEnabled()) {
             log.debug("Branch sales live rank: redis disabled, using MySQL fallback");

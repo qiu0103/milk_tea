@@ -54,6 +54,10 @@ public class AdminReportController {
         return branchSalesReportService.getBranchTop(period, queryDate, limit);
     }
 
+
+    /**
+     * 网点实时销量榜
+     */
     @GetMapping("/daily-branch-top/live")
     public DailyBranchTopLiveResponse liveBranchTop(
             @RequestParam(defaultValue = "DAY") ReportPeriod period,

@@ -50,6 +50,9 @@ public class BranchSalesRankRedisReader {
         this.branchSalesReportService = branchSalesReportService;
     }
 
+
+
+    //redis网点实时销量榜
     public DailyBranchTopLiveResponse getLiveTop(ReportPeriod period, int limit) {
         ReportPeriod effectivePeriod = period != null ? period : ReportPeriod.DAY;
         if (limit < 1 || limit > 10) {
@@ -77,6 +80,8 @@ public class BranchSalesRankRedisReader {
         }
     }
 
+
+    //从redis中获取实时销量榜数据
     private DailyBranchTopLiveResponse readFromRedis(
             ReportPeriod period,
             LocalDate today,
