@@ -84,7 +84,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.UUID;
 import java.util.Comparator;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -135,6 +134,7 @@ public class OrderService {
     private final ProductInventoryService productInventoryService;
     private final UserPointService userPointService;
     private final ObjectProvider<BranchSalesRankRedisWriter> rankRedisWriter;
+    private final OrderNoGenerator orderNoGenerator;
 
     public OrderService(
             ShopOrderRepository shopOrderRepository,
@@ -150,7 +150,8 @@ public class OrderService {
             PlatformTransactionManager transactionManager,
             ProductInventoryService productInventoryService,
             UserPointService userPointService,
-            ObjectProvider<BranchSalesRankRedisWriter> rankRedisWriter
+            ObjectProvider<BranchSalesRankRedisWriter> rankRedisWriter,
+            OrderNoGenerator orderNoGenerator
     ) {
         this.shopOrderRepository = shopOrderRepository;
         this.cartItemRepository = cartItemRepository;
@@ -172,6 +173,7 @@ public class OrderService {
         this.productInventoryService = productInventoryService;
         this.userPointService = userPointService;
         this.rankRedisWriter = rankRedisWriter;
+        this.orderNoGenerator = orderNoGenerator;
     }
 
     private void afterCommit(Runnable action) {
@@ -202,7 +204,7 @@ public class OrderService {
         }
         Branch branch = branchGateService.requireOpenBranchForCustomer(req.branchId());
         ShopOrder order = new ShopOrder();
-        order.setOrderNo(generateOrderNo());
+        order.setOrderNo(orderNoGenerator.next());
         order.setUserId(user.id());
         order.setBranch(branch);
         order.setStatus(OrderStatus.PENDING_PAYMENT);
@@ -281,7 +283,7 @@ public class OrderService {
         }
 
         ShopOrder order = new ShopOrder();
-        order.setOrderNo(generateOrderNo());
+        order.setOrderNo(orderNoGenerator.next());
         order.setUserId(user.id());
         order.setBranch(branch);
         order.setStatus(OrderStatus.PENDING_PAYMENT);
@@ -607,10 +609,6 @@ public class OrderService {
     private void revertCartItemsForCancelledOrder(Long orderId) {
         Instant now = Instant.now();
         cartItemRepository.unlinkNonPaidCartItemsFromOrder(orderId, CartItemStatus.IN_CART, CartItemStatus.PAID, now);
-    }
-
-    private String generateOrderNo() {
-        return "MT" + UUID.randomUUID().toString().replace("-", "").substring(0, 24).toUpperCase();
     }
 
     /**
@@ -1167,7 +1165,7 @@ public class OrderService {
         validateImportTargetStatus(target, paidAt);
 
         ShopOrder order = new ShopOrder();
-        order.setOrderNo(generateOrderNo());
+        order.setOrderNo(orderNoGenerator.next());
         Branch defaultBranch =
                 branchRepository.findById(1L).orElseThrow(() -> new IllegalStateException("默认分店(branch_id=1)不存在"));
         order.setBranch(defaultBranch);

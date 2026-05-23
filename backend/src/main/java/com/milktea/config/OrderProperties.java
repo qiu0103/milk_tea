@@ -27,6 +27,8 @@ public class OrderProperties {
      */
     private int importBatchSize = 100;
 
+    private Snowflake snowflake = new Snowflake();
+
     public Duration getPendingPaymentTimeout() {
         return pendingPaymentTimeout;
     }
@@ -57,5 +59,26 @@ public class OrderProperties {
 
     public void setImportBatchSize(int importBatchSize) {
         this.importBatchSize = importBatchSize;
+    }
+
+    public Snowflake getSnowflake() {
+        return snowflake;
+    }
+
+    public void setSnowflake(Snowflake snowflake) {
+        this.snowflake = snowflake;
+    }
+
+    public static class Snowflake {
+        /** 多实例部署时每 JVM 须配置不同 worker-id（0～31）。 */
+        private int workerId = 0;
+
+        public int getWorkerId() {
+            return workerId;
+        }
+
+        public void setWorkerId(int workerId) {
+            this.workerId = workerId;
+        }
     }
 }

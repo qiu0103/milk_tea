@@ -45,6 +45,9 @@ server:
 
 milktea:
   order:
+    snowflake:
+      # 多实例部署时每 JVM 须配置不同 worker-id（0～31）
+      worker-id: ${MILKTEA_ORDER_SNOWFLAKE_WORKER_ID:0}
     # ISO-8601 时长：待支付超过此时长自动取消（默认 15 分钟）
     pending-payment-timeout: PT15M
     # 支付完成后用户可在此时间内退单（默认 3 分钟）
