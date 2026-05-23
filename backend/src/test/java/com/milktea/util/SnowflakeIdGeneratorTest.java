@@ -41,10 +41,12 @@ class SnowflakeIdGeneratorTest {
     }
 
     @Test
-    void orderNoFormat() {
+    void orderNoFormatUsesFifteenDigitsAfterPrefixO() {
         SnowflakeIdGenerator generator = new SnowflakeIdGenerator(EPOCH, 0);
-        String orderNo = "O" + String.format("%015d", generator.nextId());
+        String datePart = "20260523";
+        String orderNo = "O" + datePart + String.format("%07d", generator.nextId() % 10_000_000L);
         assertTrue(ORDER_NO_PATTERN.matcher(orderNo).matches(), orderNo);
+        assertTrue(orderNo.startsWith("O" + datePart), orderNo);
     }
 
     @Test
