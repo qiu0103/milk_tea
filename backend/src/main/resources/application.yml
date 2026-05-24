@@ -10,12 +10,12 @@ spring:
       max-file-size: 10MB
       max-request-size: 80MB
   datasource:
-    url: jdbc:mysql://127.0.0.1:3306/milk_tea?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
-    username: root
-    password:
-#    url: jdbc:mysql://127.0.0.1:3306/milk_tea?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
-#    username: qiu
-#    password: PY5D3pbTeRJZ8ZCh
+#    url: jdbc:mysql://159.75.123.224:3306/milk_tea?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+#    username: root
+#    password:
+    url: jdbc:mysql://159.75.123.224:3306/milk_tea?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+    username: qiu
+    password: PY5D3pbTeRJZ8ZCh
     driver-class-name: com.mysql.cj.jdbc.Driver
   jpa:
     hibernate:
@@ -33,9 +33,12 @@ spring:
       schema-locations: classpath:db/migrate-order-status-to-varchar.sql,classpath:db/migrate-users-points.sql,classpath:db/migrate-user-point.sql,classpath:db/migrate-branch.sql,classpath:db/migrate-branch-daily-top-index.sql
   data:
     redis:
-      host: ${REDIS_HOST:127.0.0.1}
+      host: ${REDIS_HOST:159.75.123.224}
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD:}
+#      host: 10.0.0.6
+#      port: 6379
+#      password: 384815qw
       timeout: 2s
 
 server:
@@ -69,8 +72,8 @@ milktea:
     # 可通过环境变量 MILKTEA_UPLOAD_DIR 覆盖（建议使用绝对路径以便运维备份）
     dir: ${MILKTEA_UPLOAD_DIR:./data/uploads}
   jwt:
-    secret: ${MILKTEA_JWT_SECRET:change-this-secret-to-at-least-256-bits-for-production-use-openssl-rand}
-#    secret: 6X6iyKpynUvQhbcWt4cfNbwl3XORP3wL1CEyAfXgE6f/1PuV2cxPSDBp/Ygd1ceC
+#    secret: ${MILKTEA_JWT_SECRET:change-this-secret-to-at-least-256-bits-for-production-use-openssl-rand}
+    secret: 6X6iyKpynUvQhbcWt4cfNbwl3XORP3wL1CEyAfXgE6f/1PuV2cxPSDBp/Ygd1ceC
     expiration-ms: 86400000
 
   report:
