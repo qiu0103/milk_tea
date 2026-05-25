@@ -23,3 +23,9 @@ milktea:
     secret: "01234567890123456789012345678901"
   sms:
     enabled: false
+  idempotency:
+    redis:
+      enabled: false
+  report:
+    redis:
+      enabled: false

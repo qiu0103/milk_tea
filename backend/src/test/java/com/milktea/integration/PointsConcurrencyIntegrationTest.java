@@ -48,7 +48,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 消费积分与支付并发：使用内存 H2 + 全量 Spring 上下文，验证
- * {@link com.milktea.service.OrderService#pay} 在并发下的积分累计与幂等行为。
+ * {@link com.milktea.service.OrderService#payCore} 在并发下的积分累计与幂等行为。
  */
 @SpringBootTest(classes = MilkTeaApplication.class)
 @ActiveProfiles("test")
@@ -189,12 +189,12 @@ class PointsConcurrencyIntegrationTest {
         CountDownLatch gate = new CountDownLatch(1);
         Future<?> a = pool.submit(() -> {
             gate.await();
-            orderService.pay(auth, orderId);
+            orderService.payCore(auth, orderId);
             return null;
         });
         Future<?> b = pool.submit(() -> {
             gate.await();
-            orderService.pay(auth, orderId);
+            orderService.payCore(auth, orderId);
             return null;
         });
         gate.countDown();
@@ -219,7 +219,7 @@ class PointsConcurrencyIntegrationTest {
         for (Long oid : orderIds) {
             futures.add(pool.submit(() -> {
                 gate.await();
-                orderService.pay(user, oid);
+                orderService.payCore(user, oid);
                 return null;
             }));
         }

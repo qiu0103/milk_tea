@@ -462,7 +462,7 @@ public class OrderService {
     }
 
     @Transactional
-    public PayResultDto pay(AuthUser user, Long orderId) {
+    public PayResultDto payCore(AuthUser user, Long orderId) {
         if (user.role() != Role.CUSTOMER) {
             throw ApiException.forbidden("仅顾客可支付");
         }
