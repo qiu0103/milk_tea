@@ -10,12 +10,10 @@ spring:
       max-file-size: 10MB
       max-request-size: 80MB
   datasource:
-#    url: jdbc:mysql://159.75.123.224:3306/milk_tea?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
-#    username: root
-#    password:
-    url: jdbc:mysql://159.75.123.224:3306/milk_tea?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
-    username: qiu
-    password: PY5D3pbTeRJZ8ZCh
+    # 本地默认 root/空密码；远程库请用环境变量覆盖（见 docs/人工配置说明.md）
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://127.0.0.1:3306/milk_tea?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&createDatabaseIfNotExist=true}
+    username: ${SPRING_DATASOURCE_USERNAME:root}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
     driver-class-name: com.mysql.cj.jdbc.Driver
   jpa:
     hibernate:
@@ -30,10 +28,10 @@ spring:
     init:
       mode: always
       continue-on-error: true
-      schema-locations: classpath:db/migrate-order-status-to-varchar.sql,classpath:db/migrate-users-points.sql,classpath:db/migrate-user-point.sql,classpath:db/migrate-branch.sql,classpath:db/migrate-branch-daily-top-index.sql
+      schema-locations: classpath:db/migrate-order-status-to-varchar.sql,classpath:db/migrate-users-points.sql,classpath:db/migrate-user-point.sql,classpath:db/migrate-branch.sql,classpath:db/migrate-branch-daily-top-index.sql,classpath:db/migrate-user-phone.sql
   data:
     redis:
-      host: ${REDIS_HOST:159.75.123.224}
+      host: ${REDIS_HOST:127.0.0.1}
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD:}
 #      host: 10.0.0.6
@@ -90,6 +88,24 @@ milktea:
       reconcile-cron: "0 30 2 * * *"
       reconcile-zone: Asia/Shanghai
 
+  sms:
+    enabled: true
+    dev-mode: ${MILKTEA_SMS_DEV_MODE:true}
+    code-length: 6
+    code-ttl: 5m
+    send-interval: 60s
+    daily-send-limit: 10
+    max-verify-fails: 5
+    verify-lock-duration: 15m
+    provider: ${MILKTEA_SMS_PROVIDER:dev}
+    aliyun:
+      access-key-id: ${ALIYUN_SMS_AK:}
+      access-key-secret: ${ALIYUN_SMS_SK:}
+      sign-name: ${ALIYUN_SMS_SIGN:}
+      template-code: ${ALIYUN_SMS_TEMPLATE:}
+    dev:
+      fixed-code: "123456"
+
 springdoc:
   api-docs:
     path: /v3/api-docs
@@ -97,10 +113,19 @@ springdoc:
     path: /swagger-ui.html
 
 ---
-# milktea.report.redis.enabled=true 时取消排除 Redis 自动配置（等同 spring.profiles.active=redis）
+# milktea.report.redis.enabled=true 时取消排除 Redis 自动配置
 spring:
   config:
     activate:
       on-property: milktea.report.redis.enabled=true
+  autoconfigure:
+    exclude: []
+
+---
+# milktea.sms.enabled=true 时取消排除 Redis 自动配置（验证码模块依赖 Redis）
+spring:
+  config:
+    activate:
+      on-property: milktea.sms.enabled=true
   autoconfigure:
     exclude: []
