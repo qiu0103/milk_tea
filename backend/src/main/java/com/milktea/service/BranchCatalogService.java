@@ -23,6 +23,7 @@ public class BranchCatalogService {
     private final BranchProductRepository branchProductRepository;
     private final ProductRepository productRepository;
 
+    /** 创建 BranchCatalogService 实例。 */
     public BranchCatalogService(
             BranchRepository branchRepository,
             BranchProductRepository branchProductRepository,
@@ -33,6 +34,7 @@ public class BranchCatalogService {
         this.productRepository = productRepository;
     }
 
+    /** 确保商品rowsevery门店。 */
     @Transactional
     public void ensureProductRowsForEveryBranch(Product p) {
         List<Branch> branches = branchRepository.findByDeletedFalseOrderBySortOrderAscIdAsc();
@@ -42,6 +44,7 @@ public class BranchCatalogService {
                     .findByBranch_IdAndProduct_Id(b.getId(), p.getId())
                     .orElseGet(
                             () -> {
+                                /** 处理门店目录的 BranchProduct 逻辑。 */
                                 BranchProduct row = new BranchProduct();
                                 row.setBranch(b);
                                 row.setProduct(p);
@@ -55,6 +58,7 @@ public class BranchCatalogService {
         }
     }
 
+    /** 同步master库存商品existingrows。 */
     @Transactional
     public void syncMasterInventoryFromProductToExistingRows(Product p) {
         List<BranchProduct> rows =
@@ -67,6 +71,7 @@ public class BranchCatalogService {
         }
     }
 
+    /** 处理门店目录的 seedProductsForNewBranch 逻辑。 */
     @Transactional
     public void seedProductsForNewBranch(Branch branch) {
         Instant now = Instant.now();
@@ -77,6 +82,7 @@ public class BranchCatalogService {
             if (branchProductRepository.findByBranch_IdAndProduct_Id(branch.getId(), product.getId()).isPresent()) {
                 continue;
             }
+            /** 处理门店目录的 BranchProduct 逻辑。 */
             BranchProduct row = new BranchProduct();
             row.setBranch(branch);
             row.setProduct(product);

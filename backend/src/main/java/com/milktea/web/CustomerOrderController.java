@@ -27,10 +27,12 @@ public class CustomerOrderController {
 
     private final OrderService orderService;
 
+    /** 创建 CustomerOrderController 实例。 */
     public CustomerOrderController(OrderService orderService) {
         this.orderService = orderService;
     }
 
+    /** 新建顾客订单。 */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public OrderDetailDto create(
@@ -50,6 +52,7 @@ public class CustomerOrderController {
         return orderService.createOrderFromCart(user, branchId);
     }
 
+    /** 查询顾客订单列表。 */
     @GetMapping
     public PageResponse<OrderDetailDto> list(
             @AuthenticationPrincipal AuthUser user,
@@ -69,11 +72,13 @@ public class CustomerOrderController {
         return orderService.listTeaCalendar(user, year, month);
     }
 
+    /** 处理顾客订单的 get 逻辑。 */
     @GetMapping("/{id:\\d+}")
     public OrderDetailDto get(@AuthenticationPrincipal AuthUser user, @PathVariable Long id) {
         return orderService.getOrder(user, id);
     }
 
+    /** 支付顾客订单。 */
     @PostMapping("/{id:\\d+}/pay")
     public PayResultDto pay(@AuthenticationPrincipal AuthUser user, @PathVariable Long id) {
         return orderService.pay(user, id);

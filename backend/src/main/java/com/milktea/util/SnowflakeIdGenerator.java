@@ -22,25 +22,32 @@ public final class SnowflakeIdGenerator {
     private long lastTimestamp = -1L;
     private long sequence = 0L;
 
+    /** 创建 SnowflakeIdGenerator 实例。 */
     public SnowflakeIdGenerator(Instant epoch, long workerId) {
         if (epoch == null) {
+            /** 处理snowflakeIDgenerator的 IllegalArgumentException 逻辑。 */
             throw new IllegalArgumentException("epoch must not be null");
         }
         if (workerId < 0 || workerId > MAX_WORKER_ID) {
+            /** 处理snowflakeIDgenerator的 IllegalArgumentException 逻辑。 */
             throw new IllegalArgumentException("workerId must be between 0 and " + MAX_WORKER_ID);
         }
         this.epochSeconds = epoch.getEpochSecond();
         this.workerId = workerId;
     }
 
+    /** 生成下一个ID。 */
     public synchronized long nextId() {
+        /** 处理snowflakeIDgenerator的 currentSecondsSinceEpoch 逻辑。 */
         long currentSeconds = currentSecondsSinceEpoch();
         if (currentSeconds < lastTimestamp) {
+            /** 处理snowflakeIDgenerator的 IllegalStateException 逻辑。 */
             throw new IllegalStateException("Clock moved backwards, refusing to generate id");
         }
         if (currentSeconds == lastTimestamp) {
             sequence = (sequence + 1) & MAX_SEQUENCE;
             if (sequence == 0) {
+                /** 处理snowflakeIDgenerator的 waitNextSecond 逻辑。 */
                 currentSeconds = waitNextSecond(lastTimestamp);
             }
         } else {
@@ -50,13 +57,17 @@ public final class SnowflakeIdGenerator {
         return (currentSeconds << TIMESTAMP_SHIFT) | (workerId << WORKER_SHIFT) | sequence;
     }
 
+    /** 处理snowflakeIDgenerator的 currentSecondsSinceEpoch 逻辑。 */
     private long currentSecondsSinceEpoch() {
         return Instant.now().getEpochSecond() - epochSeconds;
     }
 
+    /** 处理snowflakeIDgenerator的 waitNextSecond 逻辑。 */
     private long waitNextSecond(long previousSeconds) {
+        /** 处理snowflakeIDgenerator的 currentSecondsSinceEpoch 逻辑。 */
         long currentSeconds = currentSecondsSinceEpoch();
         while (currentSeconds <= previousSeconds) {
+            /** 处理snowflakeIDgenerator的 currentSecondsSinceEpoch 逻辑。 */
             currentSeconds = currentSecondsSinceEpoch();
         }
         return currentSeconds;

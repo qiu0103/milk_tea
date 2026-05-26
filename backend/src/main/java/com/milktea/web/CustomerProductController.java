@@ -20,10 +20,12 @@ public class CustomerProductController {
 
     private final ProductService productService;
 
+    /** 创建 CustomerProductController 实例。 */
     public CustomerProductController(ProductService productService) {
         this.productService = productService;
     }
 
+    /** 查询顾客商品列表。 */
     @GetMapping
     public PageResponse<ProductSummaryDto> list(
             @AuthenticationPrincipal AuthUser user,
@@ -34,6 +36,7 @@ public class CustomerProductController {
         return productService.listOnShelfForCustomer(user, branchId, page, size);
     }
 
+    /** 处理顾客商品的 detail 逻辑。 */
     @GetMapping("/{id}")
     public ProductDetailDto detail(
             @AuthenticationPrincipal AuthUser user,

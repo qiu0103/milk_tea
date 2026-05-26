@@ -107,6 +107,7 @@ const acctUser = ref('')
 const acctPass = ref('')
 const resetPass = ref('')
 
+/** 加载相关数据。 */
 async function load() {
   loading.value = true
   try {
@@ -119,6 +120,7 @@ async function load() {
   }
 }
 
+/** 打开新建弹窗。 */
 function openCreate() {
   creating.value = true
   editId = null
@@ -126,6 +128,7 @@ function openCreate() {
   dialog.value = true
 }
 
+/** 打开编辑弹窗。 */
 function openEdit(row) {
   creating.value = false
   editId = row.id
@@ -140,6 +143,7 @@ function openEdit(row) {
   dialog.value = true
 }
 
+/** 保存相关数据。 */
 async function save() {
   saving.value = true
   try {
@@ -160,6 +164,7 @@ async function save() {
   }
 }
 
+/** 软删除del。 */
 async function softDel(row) {
   try {
     await ElMessageBox.confirm(`确定逻辑删除网点「${row.name}」？`, '确认')
@@ -171,6 +176,7 @@ async function softDel(row) {
   }
 }
 
+/** 打开账号。 */
 function openAccount(row) {
   acctBranchId = row.id
   acctUser.value = ''
@@ -179,6 +185,7 @@ function openAccount(row) {
   acctDialog.value = true
 }
 
+/** 处理 doCreateAcct 逻辑。 */
 async function doCreateAcct() {
   try {
     await api.post(`/admin/branches/${acctBranchId}/accounts`, {
@@ -191,6 +198,7 @@ async function doCreateAcct() {
   }
 }
 
+/** 处理 doResetPwd 逻辑。 */
 async function doResetPwd() {
   try {
     await api.post(`/admin/branches/${acctBranchId}/accounts/reset-password`, {

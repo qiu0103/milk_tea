@@ -54,6 +54,7 @@ onShow(async () => {
   await reload()
 })
 
+/** 处理 reload 逻辑。 */
 async function reload() {
   try {
     lines.value = await fetchCart()
@@ -63,6 +64,7 @@ async function reload() {
   }
 }
 
+/** 处理 dec 逻辑。 */
 async function dec(it) {
   if (it.lockedOrderId || it.quantity <= 1) return
   try {
@@ -73,6 +75,7 @@ async function dec(it) {
   }
 }
 
+/** 处理 inc 逻辑。 */
 async function inc(it) {
   if (it.lockedOrderId || it.quantity >= 99) return
   try {
@@ -83,6 +86,7 @@ async function inc(it) {
   }
 }
 
+/** 移除相关数据。 */
 async function remove(id) {
   try {
     await removeCartItem(id)
@@ -92,6 +96,7 @@ async function remove(id) {
   }
 }
 
+/** 处理 goCheckout 逻辑。 */
 function goCheckout() {
   if (!lines.value.length) return
   uni.navigateTo({ url: '/pages/checkout/checkout' })

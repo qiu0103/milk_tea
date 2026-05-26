@@ -134,6 +134,7 @@ const POLL_DEADLINE_MS = 30 * 60 * 1000
 const branches = ref([])
 const branchFilter = ref()
 
+/** 加载branches。 */
 async function loadBranches() {
   if (!isHq.value) return
   try {
@@ -144,15 +145,18 @@ async function loadBranches() {
   }
 }
 
+/** 处理 reloadPageOne 逻辑。 */
 function reloadPageOne() {
   page.value = 1
   load()
 }
 
+/** 处理导入文件变更。 */
 function onImportFileChange(file) {
   importFile.value = file.raw || null
 }
 
+/** 处理导入dialogbeforeclose。 */
 function onImportDialogBeforeClose(done) {
   if (importSubmitting.value) {
     ElMessage.warning('订单正在导入，请稍候')
@@ -161,11 +165,13 @@ function onImportDialogBeforeClose(done) {
   done()
 }
 
+/** 重置导入。 */
 function resetImport() {
   importProgressText.value = '正在导入订单数据，请勿关闭窗口或重复提交'
 
 }
 
+/** 下载template。 */
 async function downloadTemplate() {
   try {
     const { data } = await api.get('/admin/orders/import/template', { responseType: 'blob' })
@@ -180,6 +186,7 @@ async function downloadTemplate() {
   }
 }
 
+/** 提交导入。 */
 async function submitImport() {
   if (!importFile.value) {
     ElMessage.warning('请先选择 Excel 或 CSV 文件')
@@ -242,6 +249,7 @@ async function submitImport() {
   }
 }
 
+/** 加载相关数据。 */
 async function load() {
   loading.value = true
   try {
@@ -262,6 +270,7 @@ async function load() {
   }
 }
 
+/** 处理 adminStatusLabel 逻辑。 */
 function adminStatusLabel(status) {
   if (status === 'PAID') return '已支付'
   if (status === 'CANCELLED') return '已取消'
@@ -269,6 +278,7 @@ function adminStatusLabel(status) {
   return '待支付'
 }
 
+/** 处理 adminStatusTagType 逻辑。 */
 function adminStatusTagType(status) {
   if (status === 'PAID') return 'success'
   if (status === 'CANCELLED') return 'info'
@@ -288,6 +298,7 @@ function optionLine(snapshot) {
   }
 }
 
+/** 处理行click。 */
 async function onRowClick(row) {
   try {
     const base = isHq.value ? '/admin/orders' : '/admin/my-branch/orders'

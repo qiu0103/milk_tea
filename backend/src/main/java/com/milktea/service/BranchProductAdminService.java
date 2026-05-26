@@ -22,6 +22,7 @@ public class BranchProductAdminService {
     private final BranchProductRepository branchProductRepository;
     private final BranchGateService branchGateService;
 
+    /** 创建 BranchProductAdminService 实例。 */
     public BranchProductAdminService(
             BranchProductRepository branchProductRepository,
             BranchGateService branchGateService
@@ -35,6 +36,7 @@ public class BranchProductAdminService {
     public PageResponse<BranchProductRowDto> listMyBranch(AuthUser viewer, int page, int size) {
         enforceBranchStaff(viewer);
         long bid = viewer.branchId();
+        /** 查询internal列表。 */
         return listInternal(bid, page, size);
     }
 
@@ -45,9 +47,11 @@ public class BranchProductAdminService {
             throw ApiException.forbidden("无权限");
         }
         branchGateService.requireBranchForAdminHq(branchId);
+        /** 查询internal列表。 */
         return listInternal(branchId, page, size);
     }
 
+    /** 查询internal列表。 */
     private PageResponse<BranchProductRowDto> listInternal(long branchId, int page, int size) {
         PageRequest pr = PageRequest.of(Math.max(0, page), clampSize(size));
         Page<BranchProduct> bp = branchProductRepository.findByBranch_Id(branchId, pr);
@@ -60,21 +64,26 @@ public class BranchProductAdminService {
                 bp.isLast());
     }
 
+    /** 处理门店商品管理端的 patchMyBranch 逻辑。 */
     @Transactional
     public BranchProductRowDto patchMyBranch(AuthUser viewer, Long productId, BranchProductPatchRequest req) {
         enforceBranchStaff(viewer);
+        /** 处理门店商品管理端的 patchInternal 逻辑。 */
         return patchInternal(viewer.branchId(), productId, req);
     }
 
+    /** 处理门店商品管理端的 patchBranchForHq 逻辑。 */
     @Transactional
     public BranchProductRowDto patchBranchForHq(AuthUser viewer, Long branchId, Long productId, BranchProductPatchRequest req) {
         if (!AdminRoles.isHeadquarters(viewer.role())) {
             throw ApiException.forbidden("无权限");
         }
         branchGateService.requireBranchForAdminHq(branchId);
+        /** 处理门店商品管理端的 patchInternal 逻辑。 */
         return patchInternal(branchId, productId, req);
     }
 
+    /** 处理门店商品管理端的 patchInternal 逻辑。 */
     private BranchProductRowDto patchInternal(Long branchId, Long productId, BranchProductPatchRequest req) {
         BranchProduct row =
                 branchProductRepository
@@ -87,12 +96,14 @@ public class BranchProductAdminService {
         return BranchProductRowDto.from(branchProductRepository.save(row));
     }
 
+    /** 处理门店商品管理端的 enforceBranchStaff 逻辑。 */
     private static void enforceBranchStaff(AuthUser viewer) {
         if (!AdminRoles.isBranch(viewer.role()) || viewer.branchId() == null) {
             throw ApiException.forbidden("无权限");
         }
     }
 
+    /** 处理门店商品管理端的 clampSize 逻辑。 */
     private static int clampSize(int size) {
         if (size <= 0) {
             return DEFAULT_PAGE_SIZE;

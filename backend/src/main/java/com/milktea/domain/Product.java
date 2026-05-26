@@ -63,98 +63,122 @@ public class Product {
     @OrderBy("sortOrder ASC, id ASC")
     private List<ProductOptionGroup> optionGroups = new ArrayList<>();
 
+    /** 获取ID。 */
     public Long getId() {
         return id;
     }
 
+    /** 设置ID。 */
     public void setId(Long id) {
         this.id = id;
     }
 
+    /** 获取名称。 */
     public String getName() {
         return name;
     }
 
+    /** 设置名称。 */
     public void setName(String name) {
         this.name = name;
     }
 
+    /** 获取价格。 */
     public BigDecimal getPrice() {
         return price;
     }
 
+    /** 设置价格。 */
     public void setPrice(BigDecimal price) {
         this.price = price;
     }
 
+    /** 获取描述。 */
     public String getDescription() {
         return description;
     }
 
+    /** 设置描述。 */
     public void setDescription(String description) {
         this.description = description;
     }
 
+    /** 获取图片URL。 */
     public String getImageUrl() {
         return imageUrl;
     }
 
+    /** 设置图片URL。 */
     public void setImageUrl(String imageUrl) {
         this.imageUrl = imageUrl;
     }
 
+    /** 获取上下架状态。 */
     public ProductShelfStatus getShelfStatus() {
         return shelfStatus;
     }
 
+    /** 设置上下架状态。 */
     public void setShelfStatus(ProductShelfStatus shelfStatus) {
         this.shelfStatus = shelfStatus;
     }
 
+    /** 获取库存。 */
     public int getInventory() {
         return inventory;
     }
 
+    /** 设置库存。 */
     public void setInventory(int inventory) {
         this.inventory = inventory;
     }
 
+    /** 获取每日库存。 */
     public int getDailyInventory() {
         return dailyInventory;
     }
 
+    /** 设置每日库存。 */
     public void setDailyInventory(int dailyInventory) {
         this.dailyInventory = dailyInventory;
     }
 
+    /** 判断是否删除状态。 */
     public boolean isDeleted() {
         return deleted;
     }
 
+    /** 设置删除状态。 */
     public void setDeleted(boolean deleted) {
         this.deleted = deleted;
     }
 
+    /** 获取创建时间。 */
     public Instant getCreatedAt() {
         return createdAt;
     }
 
+    /** 设置创建时间。 */
     public void setCreatedAt(Instant createdAt) {
         this.createdAt = createdAt;
     }
 
+    /** 获取更新时间。 */
     public Instant getUpdatedAt() {
         return updatedAt;
     }
 
+    /** 设置更新时间。 */
     public void setUpdatedAt(Instant updatedAt) {
         this.updatedAt = updatedAt;
     }
 
+    /** 获取规格列表。 */
     public List<ProductOptionGroup> getOptionGroups() {
         return optionGroups;
     }
 
+    /** 设置规格列表。 */
     public void setOptionGroups(List<ProductOptionGroup> optionGroups) {
         this.optionGroups = optionGroups;
     }

@@ -22,12 +22,14 @@ public class OrderImportJobRegistry {
 
     private final Map<String, JobState> jobs = new ConcurrentHashMap<>();
 
+    /** 新建任务。 */
     public String createJob() {
         String id = UUID.randomUUID().toString();
         jobs.put(id, new JobState());
         return id;
     }
 
+    /** 设置totals。 */
     public void setTotals(String jobId, int totalOrderGroups) {
         JobState j = jobs.get(jobId);
         if (j != null) {
@@ -35,6 +37,7 @@ public class OrderImportJobRegistry {
         }
     }
 
+    /** 设置进度。 */
     public void setProgress(String jobId, int processedOrderGroups, int totalOrderGroups) {
         JobState j = jobs.get(jobId);
         if (j != null) {
@@ -45,6 +48,7 @@ public class OrderImportJobRegistry {
         }
     }
 
+    /** 完成任务state。 */
     public void complete(String jobId, OrderImportResultDto result) {
         JobState j = jobs.get(jobId);
         if (j != null) {
@@ -58,6 +62,7 @@ public class OrderImportJobRegistry {
         }
     }
 
+    /** 处理任务state的 fail 逻辑。 */
     public void fail(String jobId, Throwable t) {
         JobState j = jobs.get(jobId);
         if (j != null) {
@@ -67,6 +72,7 @@ public class OrderImportJobRegistry {
         }
     }
 
+    /** 处理任务state的 get 逻辑。 */
     public Optional<OrderImportJobStatusDto> get(String jobId) {
         JobState j = jobs.get(jobId);
         if (j == null) {

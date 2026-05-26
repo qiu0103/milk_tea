@@ -11,10 +11,12 @@ import java.util.List;
 
 public interface CouponRepository extends JpaRepository<Coupon, Long> {
 
+    /** 查找状态validuntilgreaterthanequal订单listed时间desc。 */
     List<Coupon> findByStatusAndValidUntilGreaterThanEqualOrderByListedAtDesc(
             CouponShelfStatus status,
             LocalDate todayInclusive
     );
 
+    /** 查找all订单listed时间desc。 */
     Page<Coupon> findAllByOrderByListedAtDesc(Pageable pageable);
 }

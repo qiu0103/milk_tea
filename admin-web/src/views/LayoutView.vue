@@ -46,6 +46,7 @@ const auth = useAuthStore()
 const active = computed(() => route.path)
 const isFullscreen = computed(() => route.meta.fullscreen === true)
 
+/** 处理 logout 逻辑。 */
 function logout() {
   auth.logout()
   router.push('/login')

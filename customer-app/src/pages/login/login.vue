@@ -24,6 +24,7 @@ onLoad(() => {
   }
 })
 
+/** 处理登录。 */
 async function onLogin() {
   try {
     const data = await request({

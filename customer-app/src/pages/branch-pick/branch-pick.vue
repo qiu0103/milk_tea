@@ -33,6 +33,7 @@ onMounted(async () => {
   }
 })
 
+/** 选择相关数据。 */
 function pick(b) {
   setBranch(b.id, b.name)
   uni.navigateBack({ fail: () => uni.switchTab({ url: '/pages/index/index' }) })

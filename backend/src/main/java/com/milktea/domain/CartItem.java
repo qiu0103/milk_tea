@@ -69,114 +69,142 @@ public class CartItem {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt = Instant.now();
 
+    /** 获取ID。 */
     public Long getId() {
         return id;
     }
 
+    /** 设置ID。 */
     public void setId(Long id) {
         this.id = id;
     }
 
+    /** 获取用户ID。 */
     public Long getUserId() {
         return userId;
     }
 
+    /** 设置用户ID。 */
     public void setUserId(Long userId) {
         this.userId = userId;
     }
 
+    /** 获取门店。 */
     public Branch getBranch() {
         return branch;
     }
 
+    /** 设置门店。 */
     public void setBranch(Branch branch) {
         this.branch = branch;
     }
 
+    /** 获取商品ID。 */
     public Long getProductId() {
         return productId;
     }
 
+    /** 设置商品ID。 */
     public void setProductId(Long productId) {
         this.productId = productId;
     }
 
+    /** 获取quantity。 */
     public int getQuantity() {
         return quantity;
     }
 
+    /** 设置quantity。 */
     public void setQuantity(int quantity) {
         this.quantity = quantity;
     }
 
+    /** 获取selected规格值idsJSON。 */
     public String getSelectedOptionValueIdsJson() {
         return selectedOptionValueIdsJson;
     }
 
+    /** 设置selected规格值idsJSON。 */
     public void setSelectedOptionValueIdsJson(String selectedOptionValueIdsJson) {
         this.selectedOptionValueIdsJson = selectedOptionValueIdsJson;
     }
 
+    /** 获取状态。 */
     public CartItemStatus getStatus() {
         return status;
     }
 
+    /** 设置状态。 */
     public void setStatus(CartItemStatus status) {
         this.status = status;
     }
 
+    /** 获取店铺订单。 */
     public ShopOrder getShopOrder() {
         return shopOrder;
     }
 
+    /** 设置店铺订单。 */
     public void setShopOrder(ShopOrder shopOrder) {
         this.shopOrder = shopOrder;
     }
 
+    /** 获取商品名称快照。 */
     public String getProductNameSnapshot() {
         return productNameSnapshot;
     }
 
+    /** 设置商品名称快照。 */
     public void setProductNameSnapshot(String productNameSnapshot) {
         this.productNameSnapshot = productNameSnapshot;
     }
 
+    /** 获取unit价格快照。 */
     public BigDecimal getUnitPriceSnapshot() {
         return unitPriceSnapshot;
     }
 
+    /** 设置unit价格快照。 */
     public void setUnitPriceSnapshot(BigDecimal unitPriceSnapshot) {
         this.unitPriceSnapshot = unitPriceSnapshot;
     }
 
+    /** 获取图片URL快照。 */
     public String getImageUrlSnapshot() {
         return imageUrlSnapshot;
     }
 
+    /** 设置图片URL快照。 */
     public void setImageUrlSnapshot(String imageUrlSnapshot) {
         this.imageUrlSnapshot = imageUrlSnapshot;
     }
 
+    /** 获取optionslabel快照。 */
     public String getOptionsLabelSnapshot() {
         return optionsLabelSnapshot;
     }
 
+    /** 设置optionslabel快照。 */
     public void setOptionsLabelSnapshot(String optionsLabelSnapshot) {
         this.optionsLabelSnapshot = optionsLabelSnapshot;
     }
 
+    /** 获取创建时间。 */
     public Instant getCreatedAt() {
         return createdAt;
     }
 
+    /** 设置创建时间。 */
     public void setCreatedAt(Instant createdAt) {
         this.createdAt = createdAt;
     }
 
+    /** 获取更新时间。 */
     public Instant getUpdatedAt() {
         return updatedAt;
     }
 
+    /** 设置更新时间。 */
     public void setUpdatedAt(Instant updatedAt) {
         this.updatedAt = updatedAt;
     }

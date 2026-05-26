@@ -27,6 +27,7 @@ public class BranchSalesRankRebuilder {
     private final StringRedisTemplate redis;
     private final ShopOrderRepository shopOrderRepository;
 
+    /** 创建 BranchSalesRankRebuilder 实例。 */
     public BranchSalesRankRebuilder(
             BranchSalesRankProperties properties,
             StringRedisTemplate redis,
@@ -37,6 +38,7 @@ public class BranchSalesRankRebuilder {
         this.shopOrderRepository = shopOrderRepository;
     }
 
+    /** 重建currentall。 */
     public void rebuildCurrentAll() {
         if (!properties.isEnabled()) {
             return;
@@ -47,13 +49,16 @@ public class BranchSalesRankRebuilder {
         }
     }
 
+    /** 重建门店销量排行rebuilder。 */
     public void rebuild(ReportPeriod period, LocalDate anchorDate) {
         if (!properties.isEnabled()) {
             return;
         }
         ReportPeriodBounds.Bounds bounds = ReportPeriodBounds.resolve(period, anchorDate);
         LocalDate anchor = bounds.periodStart();
+        /** 处理门店销量排行rebuilder的 rankKey 逻辑。 */
         String rankKey = rankKey(period, anchor);
+        /** 处理门店销量排行rebuilder的 amountKey 逻辑。 */
         String amtKey = amountKey(period, anchor);
 
         List<Object[]> rows = shopOrderRepository.findBranchSalesAggregatesInRange(bounds.start(), bounds.end());
@@ -74,12 +79,14 @@ public class BranchSalesRankRebuilder {
             }
         }
 
+        /** 处理门店销量排行rebuilder的 ttlFor 逻辑。 */
         Duration ttl = ttlFor(period);
         redis.expire(rankKey, ttl);
         redis.expire(amtKey, ttl);
         log.info("Rebuilt branch sales rank for {} anchor {}", period, ReportPeriodBounds.formatAnchor(anchor));
     }
 
+    /** 加载mysqlaggregates。 */
     public Map<Long, Aggregate> loadMysqlAggregates(ReportPeriod period, LocalDate anchorDate) {
         ReportPeriodBounds.Bounds bounds = ReportPeriodBounds.resolve(period, anchorDate);
         List<Object[]> rows = shopOrderRepository.findBranchSalesAggregatesInRange(bounds.start(), bounds.end());
@@ -93,13 +100,16 @@ public class BranchSalesRankRebuilder {
         return map;
     }
 
+    /** 加载Redisaggregates。 */
     public Map<Long, Aggregate> loadRedisAggregates(ReportPeriod period, LocalDate anchorDate) {
         if (!properties.isEnabled()) {
             return Map.of();
         }
         ReportPeriodBounds.Bounds bounds = ReportPeriodBounds.resolve(period, anchorDate);
         LocalDate anchor = bounds.periodStart();
+        /** 处理门店销量排行rebuilder的 rankKey 逻辑。 */
         String rankKey = rankKey(period, anchor);
+        /** 处理门店销量排行rebuilder的 amountKey 逻辑。 */
         String amtKey = amountKey(period, anchor);
 
         Map<Long, Aggregate> map = new HashMap<>();
@@ -123,6 +133,7 @@ public class BranchSalesRankRebuilder {
         return map;
     }
 
+    /** 处理门店销量排行rebuilder的 ttlFor 逻辑。 */
     private Duration ttlFor(ReportPeriod period) {
         BranchSalesRankProperties.TtlDays ttl = properties.getTtlDays();
         int days = switch (period) {
@@ -133,14 +144,18 @@ public class BranchSalesRankRebuilder {
         return Duration.ofDays(days);
     }
 
+    /** 处理门店销量排行rebuilder的 rankKey 逻辑。 */
     private String rankKey(ReportPeriod period, LocalDate anchor) {
         return properties.getKeyPrefix() + period.name() + ":" + ReportPeriodBounds.formatAnchor(anchor);
     }
 
+    /** 处理门店销量排行rebuilder的 amountKey 逻辑。 */
     private String amountKey(ReportPeriod period, LocalDate anchor) {
+        /** 处理门店销量排行rebuilder的 rankKey 逻辑。 */
         return rankKey(period, anchor) + ":amt";
     }
 
+    /** 转换为bigdecimal。 */
     private static BigDecimal toBigDecimal(Object value) {
         if (value == null) {
             return BigDecimal.ZERO;
@@ -151,6 +166,7 @@ public class BranchSalesRankRebuilder {
         if (value instanceof Number n) {
             return BigDecimal.valueOf(n.doubleValue());
         }
+        /** 处理门店销量排行rebuilder的 BigDecimal 逻辑。 */
         return new BigDecimal(value.toString());
     }
 

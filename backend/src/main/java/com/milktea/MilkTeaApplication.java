@@ -14,6 +14,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableConfigurationProperties({UploadProperties.class, OrderProperties.class, InventoryProperties.class, BranchSalesRankProperties.class})
 public class MilkTeaApplication {
 
+    /** 启动奶茶系统应用。 */
     public static void main(String[] args) {
         SpringApplication.run(MilkTeaApplication.class, args);
     }

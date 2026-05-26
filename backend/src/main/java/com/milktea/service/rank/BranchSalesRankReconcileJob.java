@@ -23,6 +23,7 @@ public class BranchSalesRankReconcileJob {
     private final BranchSalesRankProperties properties;
     private final BranchSalesRankRebuilder rebuilder;
 
+    /** 创建 BranchSalesRankReconcileJob 实例。 */
     public BranchSalesRankReconcileJob(
             BranchSalesRankProperties properties,
             BranchSalesRankRebuilder rebuilder
@@ -35,6 +36,7 @@ public class BranchSalesRankReconcileJob {
             cron = "${milktea.report.redis.reconcile-cron:0 30 2 * * *}",
             zone = "${milktea.report.redis.reconcile-zone:Asia/Shanghai}"
     )
+    /** 处理门店销量排行reconcile任务的 reconcileCurrentPeriods 逻辑。 */
     public void reconcileCurrentPeriods() {
         if (!properties.isEnabled()) {
             return;
@@ -45,6 +47,7 @@ public class BranchSalesRankReconcileJob {
         }
     }
 
+    /** 处理门店销量排行reconcile任务的 reconcilePeriod 逻辑。 */
     public void reconcilePeriod(ReportPeriod period, LocalDate anchorDate) {
         Map<Long, BranchSalesRankRebuilder.Aggregate> mysql = rebuilder.loadMysqlAggregates(period, anchorDate);
         Map<Long, BranchSalesRankRebuilder.Aggregate> redis = rebuilder.loadRedisAggregates(period, anchorDate);

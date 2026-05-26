@@ -41,42 +41,52 @@ public class ProductOptionGroup {
     @OrderBy("sortOrder ASC, id ASC")
     private List<ProductOptionValue> values = new ArrayList<>();
 
+    /** 获取ID。 */
     public Long getId() {
         return id;
     }
 
+    /** 设置ID。 */
     public void setId(Long id) {
         this.id = id;
     }
 
+    /** 获取商品。 */
     public Product getProduct() {
         return product;
     }
 
+    /** 设置商品。 */
     public void setProduct(Product product) {
         this.product = product;
     }
 
+    /** 获取名称。 */
     public String getName() {
         return name;
     }
 
+    /** 设置名称。 */
     public void setName(String name) {
         this.name = name;
     }
 
+    /** 获取sort订单。 */
     public int getSortOrder() {
         return sortOrder;
     }
 
+    /** 设置sort订单。 */
     public void setSortOrder(int sortOrder) {
         this.sortOrder = sortOrder;
     }
 
+    /** 获取值。 */
     public List<ProductOptionValue> getValues() {
         return values;
     }
 
+    /** 设置值。 */
     public void setValues(List<ProductOptionValue> values) {
         this.values = values;
     }

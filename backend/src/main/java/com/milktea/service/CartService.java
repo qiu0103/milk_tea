@@ -34,6 +34,7 @@ public class CartService {
     private final BranchGateService branchGateService;
     private final ObjectMapper objectMapper;
 
+    /** 创建 CartService 实例。 */
     public CartService(
             CartItemRepository cartItemRepository,
             OrderService orderService,
@@ -48,6 +49,7 @@ public class CartService {
         this.objectMapper = objectMapper;
     }
 
+    /** 查询in购物车列表。 */
     public List<CartLineDto> listInCart(AuthUser user, Long branchId) {
         requireCustomer(user);
         Branch b = branchGateService.requireOpenBranchForCustomer(branchId);
@@ -58,13 +60,16 @@ public class CartService {
                 .toList();
     }
 
+    /** 添加条目。 */
     @Transactional
     public CartLineDto addItem(AuthUser user, AddCartItemRequest req) {
         requireCustomer(user);
         Branch b = branchGateService.requireOpenBranchForCustomer(req.branchId());
         Product p = productService.getSellableProductForBranchOrThrow(b.getId(), req.productId());
         String snapshotJson = orderService.validateOptionsAndSnapshotForProduct(p, req.selectedOptionValueIds());
+        /** 规范化规格JSON。 */
         String json = normalizeOptionJson(req.selectedOptionValueIds());
+        /** 处理购物车的 labelsFromSnapshot 逻辑。 */
         String label = labelsFromSnapshot(snapshotJson);
 
         Instant now = Instant.now();
@@ -78,9 +83,11 @@ public class CartService {
             touchSnapshots(c, p, label);
             c.setUpdatedAt(now);
             cartItemRepository.save(c);
+            /** 转换为DTO。 */
             return toDto(c);
         }
 
+        /** 处理购物车的 CartItem 逻辑。 */
         CartItem row = new CartItem();
         row.setUserId(user.id());
         row.setBranch(b);
@@ -92,9 +99,11 @@ public class CartService {
         row.setCreatedAt(now);
         row.setUpdatedAt(now);
         cartItemRepository.save(row);
+        /** 转换为DTO。 */
         return toDto(row);
     }
 
+    /** 更新quantity。 */
     @Transactional
     public CartLineDto updateQuantity(AuthUser user, Long branchId, Long cartItemId, UpdateCartItemQtyRequest req) {
         requireCustomer(user);
@@ -109,15 +118,18 @@ public class CartService {
         }
         Product p = productService.getSellableProductForBranchOrThrow(b.getId(), c.getProductId());
         String snapshotJson = orderService.validateOptionsAndSnapshotForProduct(p, parseIds(c.getSelectedOptionValueIdsJson()));
+        /** 处理购物车的 labelsFromSnapshot 逻辑。 */
         String label = labelsFromSnapshot(snapshotJson);
 
         c.setQuantity(req.quantity());
         touchSnapshots(c, p, label);
         c.setUpdatedAt(Instant.now());
         cartItemRepository.save(c);
+        /** 转换为DTO。 */
         return toDto(c);
     }
 
+    /** 移除购物车。 */
     @Transactional
     public void remove(AuthUser user, Long branchId, Long cartItemId) {
         requireCustomer(user);
@@ -133,14 +145,17 @@ public class CartService {
         cartItemRepository.delete(c);
     }
 
+    /** 校验并获取顾客。 */
     private static void requireCustomer(AuthUser user) {
         if (user.role() != Role.CUSTOMER) {
             throw ApiException.forbidden("仅顾客可操作购物车");
         }
     }
 
+    /** 转换为DTO。 */
     private CartLineDto toDto(CartItem c) {
         Long lockedOrderId = c.getShopOrder() != null ? c.getShopOrder().getId() : null;
+        /** 处理购物车的 CartLineDto 逻辑。 */
         return new CartLineDto(
                 c.getId(),
                 c.getProductId(),
@@ -155,6 +170,7 @@ public class CartService {
         );
     }
 
+    /** 处理购物车的 touchSnapshots 逻辑。 */
     private static void touchSnapshots(CartItem c, Product p, String optionsLabel) {
         c.setProductNameSnapshot(p.getName());
         c.setUnitPriceSnapshot(p.getPrice());
@@ -162,6 +178,7 @@ public class CartService {
         c.setOptionsLabelSnapshot(optionsLabel != null ? optionsLabel : "");
     }
 
+    /** 规范化规格JSON。 */
     private String normalizeOptionJson(List<Long> ids) {
         try {
             List<Long> sorted = (ids == null ? List.<Long>of() : ids.stream()
@@ -169,10 +186,12 @@ public class CartService {
                     .toList());
             return objectMapper.writeValueAsString(sorted);
         } catch (JsonProcessingException e) {
+            /** 处理购物车的 IllegalStateException 逻辑。 */
             throw new IllegalStateException("序列化购物车选项失败", e);
         }
     }
 
+    /** 解析ids。 */
     private List<Long> parseIds(String json) {
         try {
             if (json == null || json.isBlank()) {
@@ -184,6 +203,7 @@ public class CartService {
         }
     }
 
+    /** 处理购物车的 labelsFromSnapshot 逻辑。 */
     private String labelsFromSnapshot(String snapshotJson) {
         if (snapshotJson == null || snapshotJson.isBlank()) {
             return "";
@@ -194,6 +214,7 @@ public class CartService {
                     .map(e -> e.groupName() + "：" + e.valueLabel())
                     .collect(Collectors.joining(" · "));
         } catch (JsonProcessingException e) {
+            /** 处理购物车的 IllegalStateException 逻辑。 */
             throw new IllegalStateException("解析规格快照失败", e);
         }
     }

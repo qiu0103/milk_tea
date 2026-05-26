@@ -152,10 +152,12 @@ function normalizeOptionGroups(raw) {
   }))
 }
 
+/** 触发文件选择。 */
 function triggerFilePick() {
   multiFileRef.value?.click()
 }
 
+/** 过滤图片文件。 */
 function filterImageFiles(fileList) {
   const allowedType = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp'])
   return Array.from(fileList || []).filter(
@@ -163,6 +165,7 @@ function filterImageFiles(fileList) {
   )
 }
 
+/** 处理多张文件。 */
 async function onMultiFile(ev) {
   const files = filterImageFiles(ev.target.files)
   ev.target.value = ''
@@ -173,6 +176,7 @@ async function onMultiFile(ev) {
   await uploadImageFiles(files)
 }
 
+/** 上传图片文件。 */
 async function uploadImageFiles(files) {
   uploadingImages.value = true
   try {
@@ -231,6 +235,7 @@ function removeOptionValue(gi, vi) {
   form.value.optionGroups[gi].values.splice(vi, 1)
 }
 
+/** 加载相关数据。 */
 async function load() {
   loading.value = true
   try {
@@ -246,6 +251,7 @@ async function load() {
   }
 }
 
+/** 打开新建弹窗。 */
 function openCreate() {
   editing.value = false
   editId = null
@@ -253,6 +259,7 @@ function openCreate() {
   dialog.value = true
 }
 
+/** 打开编辑弹窗。 */
 function openEdit(row) {
   editing.value = true
   editId = row.id
@@ -269,6 +276,7 @@ function openEdit(row) {
   dialog.value = true
 }
 
+/** 重置表单。 */
 function resetForm() {
   form.value = {
     name: '',
@@ -298,6 +306,7 @@ function buildOptionGroupsPayload() {
     .filter((g) => g.name.length > 0 && g.values.length > 0)
 }
 
+/** 保存相关数据。 */
 async function save() {
   saving.value = true
   try {
@@ -327,6 +336,7 @@ async function save() {
   }
 }
 
+/** 移除相关数据。 */
 async function remove(row) {
   try {
     await ElMessageBox.confirm(`确定软删除「${row.name}」？`, '确认')

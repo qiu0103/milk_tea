@@ -27,6 +27,7 @@ const page = ref(0)
 const hasMore = ref(true)
 const size = 10
 
+/** 获取分页。 */
 async function fetchPage(reset) {
   if (!uni.getStorageSync('mt_token')) {
     uni.reLaunch({ url: '/pages/login/login' })
@@ -53,6 +54,7 @@ async function fetchPage(reset) {
   }
 }
 
+/** 加载more。 */
 function loadMore() {
   if (!hasMore.value || loading.value) return
   page.value += 1

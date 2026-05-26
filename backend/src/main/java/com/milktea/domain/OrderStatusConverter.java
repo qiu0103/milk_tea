@@ -9,11 +9,13 @@ import jakarta.persistence.Converter;
 @Converter
 public class OrderStatusConverter implements AttributeConverter<OrderStatus, String> {
 
+    /** 转换databasecolumn。 */
     @Override
     public String convertToDatabaseColumn(OrderStatus attribute) {
         return attribute == null ? null : attribute.name();
     }
 
+    /** 转换entityattribute。 */
     @Override
     public OrderStatus convertToEntityAttribute(String dbData) {
         if (dbData == null || dbData.isBlank()) {

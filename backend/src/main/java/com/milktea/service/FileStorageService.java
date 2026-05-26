@@ -22,10 +22,12 @@ public class FileStorageService {
     private final UploadProperties properties;
     private Path rootDir;
 
+    /** 创建 FileStorageService 实例。 */
     public FileStorageService(UploadProperties properties) {
         this.properties = properties;
     }
 
+    /** 初始化文件storage。 */
     @PostConstruct
     void init() throws IOException {
         rootDir = Paths.get(properties.getDir()).toAbsolutePath().normalize();
@@ -52,7 +54,9 @@ public class FileStorageService {
         return urls;
     }
 
+    /** 处理文件storage的 storeOne 逻辑。 */
     private String storeOne(MultipartFile file) {
+        /** 解析extension。 */
         String ext = resolveExtension(file);
         if (ext == null) {
             throw ApiException.badRequest("仅支持 JPEG、PNG、GIF、WebP 图片");
@@ -67,6 +71,7 @@ public class FileStorageService {
         return "/uploads/" + filename;
     }
 
+    /** 解析extension。 */
     private String resolveExtension(MultipartFile file) {
         String ct = file.getContentType();
         if (ct != null) {
@@ -84,6 +89,7 @@ public class FileStorageService {
                 return ".webp";
             }
         }
+        /** 处理文件storage的 extensionFromFilename 逻辑。 */
         String fromName = extensionFromFilename(file.getOriginalFilename());
         if (fromName.equals(".jpeg")) {
             return ".jpg";
@@ -94,6 +100,7 @@ public class FileStorageService {
         return null;
     }
 
+    /** 处理文件storage的 extensionFromFilename 逻辑。 */
     private static String extensionFromFilename(String name) {
         if (name == null) {
             return "";
@@ -105,6 +112,7 @@ public class FileStorageService {
         return name.substring(i).toLowerCase(Locale.ROOT);
     }
 
+    /** 判断是否allowedextension。 */
     private static boolean isAllowedExtension(String ext) {
         return ext.equals(".jpg") || ext.equals(".jpeg") || ext.equals(".png")
                 || ext.equals(".gif") || ext.equals(".webp");

@@ -26,6 +26,7 @@ public class OrderNoGenerator {
     private final SnowflakeIdGenerator snowflake;
     private final long workerId;
 
+    /** 创建 OrderNoGenerator 实例。 */
     public OrderNoGenerator(OrderProperties orderProperties) {
         this.workerId = orderProperties.getSnowflake().getWorkerId();
         this.snowflake = new SnowflakeIdGenerator(EPOCH, workerId);

@@ -40,6 +40,7 @@ public class ProductService {
     private final BranchGateService branchGateService;
     private final BranchCatalogService branchCatalogService;
 
+    /** 创建 ProductService 实例。 */
     public ProductService(
             ProductRepository productRepository,
             BranchProductRepository branchProductRepository,
@@ -54,6 +55,7 @@ public class ProductService {
         this.branchCatalogService = branchCatalogService;
     }
 
+    /** 查询on上下架顾客列表。 */
     public PageResponse<ProductSummaryDto> listOnShelfForCustomer(
             AuthUser user, Long branchId, int page, int size) {
         if (user.role() != Role.CUSTOMER) {
@@ -69,6 +71,7 @@ public class ProductService {
         return mapPage(result, bp -> toSummaryFromBranch(bp, thresh));
     }
 
+    /** 获取on上下架顾客。 */
     public ProductDetailDto getOnShelfForCustomer(AuthUser user, Long branchId, Long id) {
         if (user.role() != Role.CUSTOMER) {
             throw ApiException.forbidden("仅顾客可访问商品详情");
@@ -84,25 +87,32 @@ public class ProductService {
                 || bp.getSellableStatus() != BranchSellable.ONLINE) {
             throw ApiException.notFound("商品不存在或已下架");
         }
+        /** 转换为详情顾客。 */
         return toDetailCustomer(p, bp.getInventory(), bp.getDailyInventory());
     }
 
+    /** 查询管理端列表。 */
     public PageResponse<ProductDetailDto> listForAdmin(int page, int size) {
         PageRequest pr = PageRequest.of(normalizePage(page), clampSize(size), Sort.by(Sort.Direction.DESC, "id"));
         Page<Product> result = productRepository.findAll(pr);
+        /** 映射分页。 */
         return mapPage(result, this::toDetailAdmin);
     }
 
+    /** 新建管理端。 */
     @Transactional
     public ProductDetailDto createAdmin(AdminProductRequest req) {
+        /** 处理商品的 Product 逻辑。 */
         Product p = new Product();
         apply(p, req);
         p.setDeleted(false);
         productRepository.save(p);
         branchCatalogService.ensureProductRowsForEveryBranch(p);
+        /** 转换为详情管理端。 */
         return toDetailAdmin(p);
     }
 
+    /** 更新管理端。 */
     @Transactional
     public ProductDetailDto updateAdmin(Long id, AdminProductRequest req) {
         Product p = productRepository.findByIdAndDeletedFalse(id)
@@ -111,9 +121,11 @@ public class ProductService {
         p.setUpdatedAt(java.time.Instant.now());
         productRepository.save(p);
         branchCatalogService.syncMasterInventoryFromProductToExistingRows(p);
+        /** 转换为详情管理端。 */
         return toDetailAdmin(p);
     }
 
+    /** 软删除管理端。 */
     @Transactional
     public void softDeleteAdmin(Long id) {
         Product p = productRepository.findByIdAndDeletedFalse(id)
@@ -122,13 +134,16 @@ public class ProductService {
         p.setUpdatedAt(java.time.Instant.now());
     }
 
+    /** 获取可售商品throw。 */
     public Product getSellableProductOrThrow(Long productId) {
         return productRepository
                 .findByIdAndDeletedFalseAndShelfStatus(productId, ProductShelfStatus.ON_SHELF)
                 .orElseThrow(() -> ApiException.notFound("商品不可售"));
     }
 
+    /** 获取可售商品门店throw。 */
     public Product getSellableProductForBranchOrThrow(Long branchId, Long productId) {
+        /** 获取可售商品throw。 */
         Product p = getSellableProductOrThrow(productId);
         BranchProduct bp =
                 branchProductRepository
@@ -140,6 +155,7 @@ public class ProductService {
         return p;
     }
 
+    /** 应用商品。 */
     private void apply(Product p, AdminProductRequest req) {
         p.setName(req.name());
         p.setPrice(req.price());
@@ -151,14 +167,17 @@ public class ProductService {
         replaceOptionGroups(p, req);
     }
 
+    /** 处理商品的 replaceOptionGroups 逻辑。 */
     private void replaceOptionGroups(Product p, AdminProductRequest req) {
         p.getOptionGroups().clear();
         for (AdminOptionGroupRequest gr : req.optionGroups()) {
+            /** 处理商品的 ProductOptionGroup 逻辑。 */
             ProductOptionGroup g = new ProductOptionGroup();
             g.setProduct(p);
             g.setName(gr.name().trim());
             g.setSortOrder(gr.sortOrder());
             for (AdminOptionValueRequest vr : gr.values()) {
+                /** 处理商品的 ProductOptionValue 逻辑。 */
                 ProductOptionValue v = new ProductOptionValue();
                 v.setGroup(g);
                 v.setLabel(vr.label().trim());
@@ -169,8 +188,10 @@ public class ProductService {
         }
     }
 
+    /** 转换为摘要门店。 */
     private ProductSummaryDto toSummaryFromBranch(BranchProduct bp, int lowStockThreshold) {
         Product p = bp.getProduct();
+        /** 处理商品的 ProductSummaryDto 逻辑。 */
         return new ProductSummaryDto(
                 p.getId(),
                 p.getName(),
@@ -181,7 +202,9 @@ public class ProductService {
                 lowStockThreshold);
     }
 
+    /** 转换为详情管理端。 */
     private ProductDetailDto toDetailAdmin(Product p) {
+        /** 处理商品的 ProductDetailDto 逻辑。 */
         return new ProductDetailDto(
                 p.getId(),
                 p.getName(),
@@ -198,7 +221,9 @@ public class ProductService {
                 mapOptionGroups(p));
     }
 
+    /** 转换为详情顾客。 */
     private ProductDetailDto toDetailCustomer(Product p, int inventory, int dailyInventory) {
+        /** 处理商品的 ProductDetailDto 逻辑。 */
         return new ProductDetailDto(
                 p.getId(),
                 p.getName(),
@@ -215,6 +240,7 @@ public class ProductService {
                 mapOptionGroups(p));
     }
 
+    /** 映射规格列表。 */
     private List<ProductOptionGroupDto> mapOptionGroups(Product p) {
         return p.getOptionGroups().stream()
                 .map(g -> new ProductOptionGroupDto(
@@ -228,10 +254,12 @@ public class ProductService {
                 .toList();
     }
 
+    /** 规范化分页。 */
     private int normalizePage(int page) {
         return Math.max(0, page);
     }
 
+    /** 处理商品的 clampSize 逻辑。 */
     private int clampSize(int size) {
         if (size <= 0) {
             return DEFAULT_PAGE_SIZE;
@@ -239,6 +267,7 @@ public class ProductService {
         return Math.min(size, MAX_PAGE_SIZE);
     }
 
+    /** 映射分页。 */
     private <T, U> PageResponse<U> mapPage(Page<T> page, java.util.function.Function<T, U> mapper) {
         return new PageResponse<>(
                 page.getContent().stream().map(mapper).toList(),

@@ -46,62 +46,77 @@ public class UserPointLog {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
+    /** 获取ID。 */
     public Long getId() {
         return id;
     }
 
+    /** 获取用户。 */
     public User getUser() {
         return user;
     }
 
+    /** 设置用户。 */
     public void setUser(User user) {
         this.user = user;
     }
 
+    /** 获取变更type。 */
     public PointChangeType getChangeType() {
         return changeType;
     }
 
+    /** 设置变更type。 */
     public void setChangeType(PointChangeType changeType) {
         this.changeType = changeType;
     }
 
+    /** 获取delta。 */
     public int getDelta() {
         return delta;
     }
 
+    /** 设置delta。 */
     public void setDelta(int delta) {
         this.delta = delta;
     }
 
+    /** 获取related编号。 */
     public String getRelatedNo() {
         return relatedNo;
     }
 
+    /** 设置related编号。 */
     public void setRelatedNo(String relatedNo) {
         this.relatedNo = relatedNo;
     }
 
+    /** 获取balance之后。 */
     public Integer getBalanceAfter() {
         return balanceAfter;
     }
 
+    /** 设置balance之后。 */
     public void setBalanceAfter(Integer balanceAfter) {
         this.balanceAfter = balanceAfter;
     }
 
+    /** 获取remark。 */
     public String getRemark() {
         return remark;
     }
 
+    /** 设置remark。 */
     public void setRemark(String remark) {
         this.remark = remark;
     }
 
+    /** 获取创建时间。 */
     public Instant getCreatedAt() {
         return createdAt;
     }
 
+    /** 设置创建时间。 */
     public void setCreatedAt(Instant createdAt) {
         this.createdAt = createdAt;
     }

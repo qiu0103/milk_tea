@@ -47,82 +47,102 @@ public class Branch {
     @Column(nullable = false)
     private boolean deleted;
 
+    /** 获取ID。 */
     public Long getId() {
         return id;
     }
 
+    /** 设置ID。 */
     public void setId(Long id) {
         this.id = id;
     }
 
+    /** 获取名称。 */
     public String getName() {
         return name;
     }
 
+    /** 设置名称。 */
     public void setName(String name) {
         this.name = name;
     }
 
+    /** 获取code。 */
     public String getCode() {
         return code;
     }
 
+    /** 设置code。 */
     public void setCode(String code) {
         this.code = code;
     }
 
+    /** 获取address。 */
     public String getAddress() {
         return address;
     }
 
+    /** 设置address。 */
     public void setAddress(String address) {
         this.address = address;
     }
 
+    /** 获取phone。 */
     public String getPhone() {
         return phone;
     }
 
+    /** 设置phone。 */
     public void setPhone(String phone) {
         this.phone = phone;
     }
 
+    /** 获取状态。 */
     public BranchStatus getStatus() {
         return status;
     }
 
+    /** 设置状态。 */
     public void setStatus(BranchStatus status) {
         this.status = status;
     }
 
+    /** 获取sort订单。 */
     public int getSortOrder() {
         return sortOrder;
     }
 
+    /** 设置sort订单。 */
     public void setSortOrder(int sortOrder) {
         this.sortOrder = sortOrder;
     }
 
+    /** 获取创建时间。 */
     public Instant getCreatedAt() {
         return createdAt;
     }
 
+    /** 设置创建时间。 */
     public void setCreatedAt(Instant createdAt) {
         this.createdAt = createdAt;
     }
 
+    /** 获取更新时间。 */
     public Instant getUpdatedAt() {
         return updatedAt;
     }
 
+    /** 设置更新时间。 */
     public void setUpdatedAt(Instant updatedAt) {
         this.updatedAt = updatedAt;
     }
 
+    /** 判断是否删除状态。 */
     public boolean isDeleted() {
         return deleted;
     }
 
+    /** 设置删除状态。 */
     public void setDeleted(boolean deleted) {
         this.deleted = deleted;
     }

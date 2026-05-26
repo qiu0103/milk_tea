@@ -24,6 +24,7 @@ api.interceptors.response.use(
 
 export default api
 
+/** 获取错误message。 */
 function getErrorMessage(err) {
   return err.response?.data?.message || err.message || '请求失败'
 }

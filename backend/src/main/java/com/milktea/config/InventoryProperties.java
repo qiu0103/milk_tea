@@ -12,26 +12,32 @@ public class InventoryProperties {
 
     private int lowStockThreshold = 5;
 
+    /** 获取每日resetcron。 */
     public String getDailyResetCron() {
         return dailyResetCron;
     }
 
+    /** 设置每日resetcron。 */
     public void setDailyResetCron(String dailyResetCron) {
         this.dailyResetCron = dailyResetCron;
     }
 
+    /** 获取每日resetzone。 */
     public String getDailyResetZone() {
         return dailyResetZone;
     }
 
+    /** 设置每日resetzone。 */
     public void setDailyResetZone(String dailyResetZone) {
         this.dailyResetZone = dailyResetZone;
     }
 
+    /** 获取low库存threshold。 */
     public int getLowStockThreshold() {
         return lowStockThreshold;
     }
 
+    /** 设置low库存threshold。 */
     public void setLowStockThreshold(int lowStockThreshold) {
         this.lowStockThreshold = lowStockThreshold;
     }

@@ -29,6 +29,7 @@ const username = ref('')
 const password = ref('')
 const loading = ref(false)
 
+/** 处理submit。 */
 async function onSubmit() {
   const u = username.value.trim()
   const p = password.value.trim()

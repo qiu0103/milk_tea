@@ -66,11 +66,13 @@ const sourceLabel = computed(() => {
   return source.value
 })
 
+/** 格式化amount。 */
 function formatAmount(val) {
   const n = Number(val)
   return Number.isFinite(n) ? n.toFixed(2) : '0.00'
 }
 
+/** 格式化time。 */
 function formatTime(date) {
   return date.toLocaleTimeString('zh-CN', {
     hour: '2-digit',
@@ -81,6 +83,7 @@ function formatTime(date) {
   })
 }
 
+/** 加载相关数据。 */
 async function load() {
   if (loading.value && items.value.length > 0) {
     // 轮询刷新时不整页 loading，避免闪烁

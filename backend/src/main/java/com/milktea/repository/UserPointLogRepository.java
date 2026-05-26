@@ -8,5 +8,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface UserPointLogRepository extends JpaRepository<UserPointLog, Long> {
 
+    /** 查找用户订单创建时间desc。 */
     Page<UserPointLog> findByUserOrderByCreatedAtDesc(User user, Pageable pageable);
 }

@@ -38,10 +38,12 @@ onShow(async () => {
   }
 })
 
+/** 打开相关数据。 */
 function open(id) {
   uni.navigateTo({ url: '/pages/order-detail/order-detail?id=' + id })
 }
 
+/** 处理 orderStatusText 逻辑。 */
 function orderStatusText(s) {
   if (s === 'PAID') return '已支付'
   if (s === 'USER_CANCELLED_AFTER_PAY') return '已退单'
@@ -49,6 +51,7 @@ function orderStatusText(s) {
   return '待支付'
 }
 
+/** 处理 statusTagClass 逻辑。 */
 function statusTagClass(s) {
   if (s === 'PAID') return 'ok'
   if (s === 'USER_CANCELLED_AFTER_PAY') return 'off'

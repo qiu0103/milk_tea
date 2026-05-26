@@ -27,44 +27,55 @@ public class OrderProperties {
      */
     private int importBatchSize = 100;
 
+    /** 处理snowflake的 Snowflake 逻辑。 */
     private Snowflake snowflake = new Snowflake();
 
+    /** 获取待处理支付timeout。 */
     public Duration getPendingPaymentTimeout() {
         return pendingPaymentTimeout;
     }
 
+    /** 设置待处理支付timeout。 */
     public void setPendingPaymentTimeout(Duration pendingPaymentTimeout) {
         this.pendingPaymentTimeout = pendingPaymentTimeout;
     }
 
+    /** 获取取消之后支付window。 */
     public Duration getCancelAfterPayWindow() {
         return cancelAfterPayWindow;
     }
 
+    /** 设置取消之后支付window。 */
     public void setCancelAfterPayWindow(Duration cancelAfterPayWindow) {
         this.cancelAfterPayWindow = cancelAfterPayWindow;
     }
 
+    /** 获取导入maxrows。 */
     public int getImportMaxRows() {
         return importMaxRows;
     }
 
+    /** 设置导入maxrows。 */
     public void setImportMaxRows(int importMaxRows) {
         this.importMaxRows = importMaxRows;
     }
 
+    /** 获取导入批次size。 */
     public int getImportBatchSize() {
         return importBatchSize;
     }
 
+    /** 设置导入批次size。 */
     public void setImportBatchSize(int importBatchSize) {
         this.importBatchSize = importBatchSize;
     }
 
+    /** 获取snowflake。 */
     public Snowflake getSnowflake() {
         return snowflake;
     }
 
+    /** 设置snowflake。 */
     public void setSnowflake(Snowflake snowflake) {
         this.snowflake = snowflake;
     }
@@ -73,10 +84,12 @@ public class OrderProperties {
         /** 多实例部署时每 JVM 须配置不同 worker-id（0～31）。 */
         private int workerId = 0;
 
+        /** 获取workerID。 */
         public int getWorkerId() {
             return workerId;
         }
 
+        /** 设置workerID。 */
         public void setWorkerId(int workerId) {
             this.workerId = workerId;
         }

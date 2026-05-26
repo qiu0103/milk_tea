@@ -21,6 +21,7 @@ public interface UserPointRepository extends JpaRepository<UserPoint, Long> {
             WHERE u.userId = :userId
               AND (:delta >= 0 OR u.totalPoints + :delta >= 0)
             """)
+    /** 调整delta。 */
     int adjustByDelta(
             @Param("userId") Long userId,
             @Param("delta") int delta,
@@ -33,12 +34,14 @@ public interface UserPointRepository extends JpaRepository<UserPoint, Long> {
     @Modifying
     @Query(
             value = """
+                    /** 处理 user_point 逻辑。 */
                     INSERT INTO user_point (user_id, total_points, updated_at)
                     VALUES (:userId, :initialPoints, :now)
                     ON DUPLICATE KEY UPDATE user_id = user_id
                     """,
             nativeQuery = true
     )
+    /** 处理 insertIfAbsent 逻辑。 */
     void insertIfAbsent(
             @Param("userId") Long userId,
             @Param("initialPoints") int initialPoints,

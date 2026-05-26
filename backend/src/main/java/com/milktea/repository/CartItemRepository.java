@@ -15,9 +15,11 @@ import java.util.Optional;
 
 public interface CartItemRepository extends JpaRepository<CartItem, Long> {
 
+    /** 查找用户ID门店ID状态订单IDasc。 */
     List<CartItem> findByUserIdAndBranch_IdAndStatusOrderByIdAsc(
             Long userId, Long branchId, CartItemStatus status);
 
+    /** 查找用户ID门店ID状态in订单IDasc。 */
     List<CartItem> findByUserIdAndBranch_IdAndStatusInOrderByIdAsc(
             Long userId, Long branchId, Collection<CartItemStatus> statuses);
 
@@ -31,6 +33,7 @@ public interface CartItemRepository extends JpaRepository<CartItem, Long> {
               AND (so IS NULL OR so.status = :pendingPayment)
             ORDER BY c.id ASC
             """)
+    /** 查找visible顾客。 */
     List<CartItem> findVisibleForCustomer(
             @Param("userId") Long userId,
             @Param("branchId") Long branchId,
@@ -45,6 +48,7 @@ public interface CartItemRepository extends JpaRepository<CartItem, Long> {
               AND c.shopOrder IS NULL
             ORDER BY c.id ASC
             """)
+    /** 查找checkoutable。 */
     List<CartItem> findCheckoutable(
             @Param("userId") Long userId,
             @Param("branchId") Long branchId,
@@ -54,8 +58,10 @@ public interface CartItemRepository extends JpaRepository<CartItem, Long> {
     List<CartItem> findByUserIdAndBranch_IdAndStatusAndShopOrderIsNullOrderByIdAsc(
             Long userId, Long branchId, CartItemStatus status);
 
+    /** 查找ID用户ID门店ID。 */
     Optional<CartItem> findByIdAndUserIdAndBranch_Id(Long id, Long userId, Long branchId);
 
+    /** 查找用户ID门店ID商品IDselected规格值idsJSON状态店铺订单isnull。 */
     Optional<CartItem> findByUserIdAndBranch_IdAndProductIdAndSelectedOptionValueIdsJsonAndStatusAndShopOrderIsNull(
             Long userId,
             Long branchId,
@@ -73,6 +79,7 @@ public interface CartItemRepository extends JpaRepository<CartItem, Long> {
             CartItemStatus status
     );
 
+    /** 更新购物车items已支付订单。 */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE CartItem c SET c.status = :paid, c.updatedAt = :now WHERE c.shopOrder.id = :orderId AND c.status <> :paid")
     int updateCartItemsToPaidForOrder(
@@ -81,6 +88,7 @@ public interface CartItemRepository extends JpaRepository<CartItem, Long> {
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE CartItem c SET c.status = :inCart, c.shopOrder = NULL, c.updatedAt = :now "
             + "WHERE c.shopOrder.id = :orderId AND c.status <> :paid")
+    /** 处理 unlinkNonPaidCartItemsFromOrder 逻辑。 */
     int unlinkNonPaidCartItemsFromOrder(
             @Param("orderId") Long orderId,
             @Param("inCart") CartItemStatus inCart,
@@ -90,6 +98,7 @@ public interface CartItemRepository extends JpaRepository<CartItem, Long> {
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE CartItem c SET c.status = :inCart, c.shopOrder = NULL, c.updatedAt = :now "
             + "WHERE c.shopOrder.id = :orderId AND c.status = :paid")
+    /** 处理 unlinkPaidCartItemsBackToCart 逻辑。 */
     int unlinkPaidCartItemsBackToCart(
             @Param("orderId") Long orderId,
             @Param("inCart") CartItemStatus inCart,

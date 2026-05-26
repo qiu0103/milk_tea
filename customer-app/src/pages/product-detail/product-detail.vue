@@ -105,14 +105,17 @@ function onPick(groupId, valueId) {
   selectedByGroup.value = { ...selectedByGroup.value, [groupId]: valueId }
 }
 
+/** 处理 decQty 逻辑。 */
 function decQty() {
   if (quantity.value > 1) quantity.value--
 }
 
+/** 处理 incQty 逻辑。 */
 function incQty() {
   if (quantity.value < maxQty.value) quantity.value++
 }
 
+/** 加载相关数据。 */
 async function load() {
   try {
     const bid = getBranchId()
@@ -124,6 +127,7 @@ async function load() {
   }
 }
 
+/** 处理 collectOptionPayload 逻辑。 */
 function collectOptionPayload() {
   const groups = (product.value && product.value.optionGroups) || []
   const ids = groups.map((g) => selectedByGroup.value[g.id])
@@ -133,6 +137,7 @@ function collectOptionPayload() {
   return { groups, ids }
 }
 
+/** 添加购物车。 */
 async function addCart() {
   if (addCartLock || adding.value) return
   if (soldOut.value) {
@@ -163,6 +168,7 @@ async function addCart() {
   }
 }
 
+/** 处理 buy 逻辑。 */
 async function buy() {
   if (buySubmitLock || buying.value) return
   if (soldOut.value) {

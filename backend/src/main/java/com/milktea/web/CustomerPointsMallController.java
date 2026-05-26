@@ -28,15 +28,18 @@ public class CustomerPointsMallController {
 
     private final PointsMallService pointsMallService;
 
+    /** 创建 CustomerPointsMallController 实例。 */
     public CustomerPointsMallController(PointsMallService pointsMallService) {
         this.pointsMallService = pointsMallService;
     }
 
+    /** 处理顾客积分商城的 exchangeableCoupons 逻辑。 */
     @GetMapping("/points-mall/coupons")
     public List<ExchangeableCouponDto> exchangeableCoupons(@AuthenticationPrincipal AuthUser user) {
         return pointsMallService.listExchangeableCoupons(user);
     }
 
+    /** 兑换顾客积分商城。 */
     @PostMapping("/points-mall/redeem")
     public RedeemCouponResponse redeem(
             @AuthenticationPrincipal AuthUser user,
@@ -45,6 +48,7 @@ public class CustomerPointsMallController {
         return pointsMallService.redeemCoupon(user, body.couponId());
     }
 
+    /** 处理顾客积分商城的 pointLogs 逻辑。 */
     @GetMapping("/me/points/logs")
     public PageResponse<PointLogEntryDto> pointLogs(
             @AuthenticationPrincipal AuthUser user,
@@ -54,6 +58,7 @@ public class CustomerPointsMallController {
         return pointsMallService.listMyPointLogs(user, page, size);
     }
 
+    /** 处理顾客积分商城的 exchanges 逻辑。 */
     @GetMapping("/me/exchanges")
     public PageResponse<UserExchangeEntryDto> exchanges(
             @AuthenticationPrincipal AuthUser user,
@@ -63,6 +68,7 @@ public class CustomerPointsMallController {
         return pointsMallService.listMyExchanges(user, page, size);
     }
 
+    /** 处理顾客积分商城的 myCoupons 逻辑。 */
     @GetMapping("/me/coupons")
     public PageResponse<MyCouponDto> myCoupons(
             @AuthenticationPrincipal AuthUser user,

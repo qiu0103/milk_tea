@@ -7,6 +7,7 @@ function isHeadquartersRole(role) {
   return role === 'ADMIN_HQ' || role === 'ADMIN'
 }
 
+/** 判断是否门店员工角色。 */
 function isBranchStaffRole(role) {
   return role === 'ADMIN_BRANCH'
 }
@@ -29,6 +30,7 @@ export const useAuthStore = defineStore('auth', () => {
   const isBranchStaff = computed(() => isBranchStaffRole(role.value))
   const branchId = computed(() => user.value?.branchId ?? null)
 
+  /** 处理 login 逻辑。 */
   async function login(username, password) {
     const { data } = await api.post('/auth/login', { username, password })
     const r = data.user.role
@@ -42,6 +44,7 @@ export const useAuthStore = defineStore('auth', () => {
     api.defaults.headers.common.Authorization = `Bearer ${data.token}`
   }
 
+  /** 处理 logout 逻辑。 */
   function logout() {
     token.value = ''
     user.value = null
