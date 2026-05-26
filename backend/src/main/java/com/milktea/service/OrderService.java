@@ -60,6 +60,8 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.hibernate.Hibernate;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
@@ -94,6 +96,8 @@ import java.util.stream.Collectors;
 @Service
 @Transactional(readOnly = true)
 public class OrderService {
+
+    private static final Logger log = LoggerFactory.getLogger(OrderService.class);
 
     /** 应付总额 → 积分：向零截断（正金额同 floor），与《消费积分》规格一致。 */
     private static int pointsFromOrderTotal(BigDecimal totalAmount) {
@@ -202,11 +206,23 @@ public class OrderService {
         afterCommit(() -> rankRedisWriter.ifAvailable(w -> w.applyCancelledAfterPay(orderId)));
     }
 
-    /** 支付成功后补写预估取餐时刻（幂等入口，供 payCore 调用）。 */
+    /** 支付成功后补写预估取餐时刻（幂等入口，供订单导入等非 payCore 路径）。 */
     private void ensurePickupEstimate(Long orderId) {
         ShopOrder order = shopOrderRepository.findById(orderId)
                 .orElseThrow(() -> ApiException.notFound("订单不存在"));
         pickupEstimateService.applyAfterPayment(order);
+    }
+
+    /** 事务 commit 后异步写入预估取餐时刻，缩短 payCore 主事务。 */
+    private void schedulePickupEstimateAfterPayment(ShopOrder order) {
+        long orderId = order.getId();
+        afterCommit(() -> {
+            try {
+                pickupEstimateService.applyAfterPayment(order);
+            } catch (Exception ex) {
+                log.warn("Pickup estimate after commit failed: orderId={}", orderId, ex);
+            }
+        });
     }
 
     /** 事务提交后从 Redis 制作队列出队（确认已取餐 / 支付后退单）。 */
@@ -246,6 +262,7 @@ public class OrderService {
             order.addItem(line);
         }
         order.setTotalAmount(total);
+        order.setPrepSecondsTotal(pickupEstimateService.calculatePrepSecondsTotal(order.getItems()));
         consumeMatchingCartLines(user, branch.getId(), req);
 
         productInventoryService.deductForNewPendingOrder(branch.getId(), order.getItems());
@@ -328,6 +345,7 @@ public class OrderService {
             order.addItem(line);
         }
         order.setTotalAmount(total);
+        order.setPrepSecondsTotal(pickupEstimateService.calculatePrepSecondsTotal(order.getItems()));
         productInventoryService.deductForNewPendingOrder(branch.getId(), order.getItems());
         shopOrderRepository.save(order);
 
@@ -496,7 +514,7 @@ public class OrderService {
         //判断是否把订单放入队列了
         if (OrderStatuses.isInPrepQueue(order.getStatus())) {
             markCartItemsPaidForOrder(orderId);
-            ensurePickupEstimate(orderId);
+            schedulePickupEstimateAfterPayment(order);
             return new PayResultDto(order.getId(), order.getOrderNo(), order.getStatus().name(), true);
         }
         if (order.getStatus() != OrderStatus.PENDING_PAYMENT) {
@@ -521,7 +539,7 @@ public class OrderService {
                     .orElseThrow(() -> ApiException.forbidden("不可操作他人订单"));
             if (OrderStatuses.isInPrepQueue(fresh.getStatus())) {
                 markCartItemsPaidForOrder(orderId);
-                ensurePickupEstimate(orderId);
+                schedulePickupEstimateAfterPayment(fresh);
                 return new PayResultDto(fresh.getId(), fresh.getOrderNo(), fresh.getStatus().name(), true);
             }
             throw ApiException.conflict("订单状态不可支付");
@@ -534,7 +552,7 @@ public class OrderService {
         adjustUserPointsOrThrow(order.getUserId(), earned, order.getOrderNo());
 
         //取餐预估时间
-        ensurePickupEstimate(orderId);
+        schedulePickupEstimateAfterPayment(order);
 
         //销量排行榜
         notifyRankPaid(orderId);

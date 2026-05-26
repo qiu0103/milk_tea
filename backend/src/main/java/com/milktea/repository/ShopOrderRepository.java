@@ -68,14 +68,14 @@ public interface ShopOrderRepository extends JpaRepository<ShopOrder, Long> {
             @Param("updatedAt") Instant updatedAt
     );
 
-    /** 支付入队后持久化本单制作秒数快照与预估取餐时刻。 */
+    /** 支付入队后持久化本单制作秒数快照与预估取餐时刻（仅当尚未写入预估时）。 */
     @Modifying(clearAutomatically = true)
     @Query("""
             UPDATE ShopOrder o
             SET o.prepSecondsTotal = :prepTotal,
                 o.estimatedPickupAt = :estimatedPickupAt,
                 o.updatedAt = :updatedAt
-            WHERE o.id = :id
+            WHERE o.id = :id AND o.estimatedPickupAt IS NULL
             """)
     int updatePickupEstimate(
             @Param("id") Long id,

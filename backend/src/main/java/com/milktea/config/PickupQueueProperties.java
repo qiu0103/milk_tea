@@ -9,6 +9,7 @@ public class PickupQueueProperties {
     private String productPrepKey = "milktea:product:prep";
     private String branchQueueKeyPrefix = "milktea:branch:";
     private String branchQueueKeySuffix = ":queue";
+    private String branchWaitTotalKeySuffix = ":wait_total";
     private String orderPrepKey = "milktea:order:prep";
     private boolean reconcileEnabled = true;
     private String reconcileCron = "0 15 3 * * *";
@@ -27,6 +28,11 @@ public class PickupQueueProperties {
         return branchQueueKeyPrefix + branchId + branchQueueKeySuffix;
     }
 
+    /** 网点队列制作秒数累计 counter：{@code milktea:branch:{branchId}:wait_total}。 */
+    public String branchWaitTotalKey(long branchId) {
+        return branchQueueKeyPrefix + branchId + branchWaitTotalKeySuffix;
+    }
+
     public String getBranchQueueKeyPrefix() {
         return branchQueueKeyPrefix;
     }
@@ -41,6 +47,14 @@ public class PickupQueueProperties {
 
     public void setBranchQueueKeySuffix(String branchQueueKeySuffix) {
         this.branchQueueKeySuffix = branchQueueKeySuffix;
+    }
+
+    public String getBranchWaitTotalKeySuffix() {
+        return branchWaitTotalKeySuffix;
+    }
+
+    public void setBranchWaitTotalKeySuffix(String branchWaitTotalKeySuffix) {
+        this.branchWaitTotalKeySuffix = branchWaitTotalKeySuffix;
     }
 
     public String getOrderPrepKey() {

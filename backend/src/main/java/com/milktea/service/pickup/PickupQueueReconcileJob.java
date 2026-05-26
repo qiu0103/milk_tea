@@ -59,12 +59,14 @@ public class PickupQueueReconcileJob {
         }
     }
 
-    /** 清空网点队列后，按 {@code paid_at ASC} 重新入队并写入各单 {@code prep_seconds_total}。 */
+    /** 清空网点队列后，按 {@code paid_at ASC} 重新入队并写入各单 {@code prep_seconds_total} 与 {@code wait_total}。 */
     private void rebuildBranchQueue(long branchId) {
         String queueKey = properties.branchQueueKey(branchId);
         String orderPrepKey = properties.getOrderPrepKey();
+        String waitTotalKey = properties.branchWaitTotalKey(branchId);
         redis.delete(queueKey);
         List<ShopOrder> orders = shopOrderRepository.findPrepQueueOrdersByBranch(branchId);
+        long sum = 0;
         for (ShopOrder order : orders) {
             if (order.getPrepSecondsTotal() == null || order.getPrepSecondsTotal() <= 0) {
                 continue;
@@ -72,6 +74,8 @@ public class PickupQueueReconcileJob {
             String oid = Long.toString(order.getId());
             redis.opsForList().rightPush(queueKey, oid);
             redis.opsForHash().put(orderPrepKey, oid, Integer.toString(order.getPrepSecondsTotal()));
+            sum += order.getPrepSecondsTotal();
         }
+        redis.opsForValue().set(waitTotalKey, Long.toString(sum));
     }
 }

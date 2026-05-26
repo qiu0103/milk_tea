@@ -140,6 +140,14 @@ class PickupEstimateIntegrationTest {
     }
 
     @Test
+    void createOrder_prepSecondsTotalSetBeforePay() {
+        long orderId = createOrder(1);
+        ShopOrder order = shopOrderRepository.findById(orderId).orElseThrow();
+        assertEquals(PREP_SECONDS, order.getPrepSecondsTotal());
+        assertNull(order.getEstimatedPickupAt());
+    }
+
+    @Test
     void singleOrderPay_estimateEqualsPaidAtPlusPrepSeconds() {
         long orderId = createOrder(1);
         orderService.payCore(customerAuth, orderId);

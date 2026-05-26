@@ -1,10 +1,16 @@
 package com.milktea.service.pickup;
 
+import com.milktea.domain.Product;
 import com.milktea.repository.ProductRepository;
 import com.milktea.web.error.ApiException;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
+
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 /** 无 Redis 时直接读 MySQL {@code products.prep_seconds}。 */
 @Component
@@ -22,9 +28,24 @@ public class MysqlProductPrepStore implements ProductPrepStore {
     /** 直接从 MySQL 读取，默认 180 秒。 */
     @Override
     public int getPrepSeconds(long productId) {
-        return productRepository.findById(productId)
-                .map(p -> p.getPrepSeconds() > 0 ? p.getPrepSeconds() : DEFAULT_PREP_SECONDS)
-                .orElse(DEFAULT_PREP_SECONDS);
+        return getPrepSecondsBatch(List.of(productId)).getOrDefault(productId, DEFAULT_PREP_SECONDS);
+    }
+
+    /** 批量从 MySQL 读取。 */
+    @Override
+    public Map<Long, Integer> getPrepSecondsBatch(Collection<Long> productIds) {
+        Map<Long, Integer> result = new HashMap<>();
+        if (productIds == null || productIds.isEmpty()) {
+            return result;
+        }
+        List<Long> ids = productIds.stream().distinct().toList();
+        for (Product p : productRepository.findAllById(ids)) {
+            result.put(p.getId(), p.getPrepSeconds() > 0 ? p.getPrepSeconds() : DEFAULT_PREP_SECONDS);
+        }
+        for (Long id : ids) {
+            result.putIfAbsent(id, DEFAULT_PREP_SECONDS);
+        }
+        return result;
     }
 
     /** 无 Redis 时仅校验范围，不写缓存。 */
