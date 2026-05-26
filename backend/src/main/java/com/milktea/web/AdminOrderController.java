@@ -85,6 +85,12 @@ public class AdminOrderController {
         return orderService.getOrder(user, id);
     }
 
+    /** 总部确认订单已取餐。 */
+    @PostMapping("/{id}/pick-up")
+    public OrderDetailDto pickUp(@AuthenticationPrincipal AuthUser user, @PathVariable Long id) {
+        return orderService.markPickedUp(user, id);
+    }
+
     @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<OrderImportJobAcceptedDto> importSpreadsheet(@RequestParam("file") MultipartFile file) {
         if (file == null || file.isEmpty()) {

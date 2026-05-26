@@ -48,6 +48,9 @@ public class Product {
     @Column(name = "daily_inventory", nullable = false)
     private int dailyInventory;
 
+    @Column(name = "prep_seconds", nullable = false)
+    private int prepSeconds = 180;
+
     @Column(name = "is_deleted", nullable = false)
     private boolean deleted;
 
@@ -125,6 +128,14 @@ public class Product {
 
     public void setDailyInventory(int dailyInventory) {
         this.dailyInventory = dailyInventory;
+    }
+
+    public int getPrepSeconds() {
+        return prepSeconds;
+    }
+
+    public void setPrepSeconds(int prepSeconds) {
+        this.prepSeconds = prepSeconds;
     }
 
     public boolean isDeleted() {

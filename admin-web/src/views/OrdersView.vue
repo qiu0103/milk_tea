@@ -46,6 +46,16 @@
         <p v-if="detail.branchName"><b>网点</b> {{ detail.branchName }}</p>
         <p><b>创建</b> {{ detail.createdAt }}</p>
         <p v-if="detail.paidAt"><b>支付时间</b> {{ detail.paidAt }}</p>
+        <p v-if="detail.estimatedPickupAt"><b>预估取餐</b> {{ detail.estimatedPickupAt }}</p>
+        <p v-if="detail.pickedUpAt"><b>取餐时间</b> {{ detail.pickedUpAt }}</p>
+        <el-button
+          v-if="isPreparing(detail.status)"
+          type="primary"
+          :loading="pickUpLoading"
+          @click="confirmPickUp"
+        >
+          确认已取餐
+        </el-button>
         <el-divider />
         <div v-for="it in detail.items" :key="it.id" class="line">
           <div>{{ it.productNameSnapshot }} × {{ it.quantity }} ＝ ¥{{ it.lineTotal }}</div>
@@ -119,6 +129,7 @@ const size = ref(10)
 const loading = ref(false)
 const drawer = ref(false)
 const detail = ref(null)
+const pickUpLoading = ref(false)
 
 const importDialog = ref(false)
 const importSubmitting = ref(false)
@@ -262,18 +273,44 @@ async function load() {
   }
 }
 
+function isPreparing(status) {
+  return status === 'PREPARING'
+}
+
+function isPickedUpLike(status) {
+  return status === 'PICKED_UP' || status === 'PAID'
+}
+
 function adminStatusLabel(status) {
-  if (status === 'PAID') return '已支付'
+  if (isPreparing(status)) return '制作中'
+  if (isPickedUpLike(status)) return '已取餐'
   if (status === 'CANCELLED') return '已取消'
   if (status === 'USER_CANCELLED_AFTER_PAY') return '已退单'
   return '待支付'
 }
 
 function adminStatusTagType(status) {
-  if (status === 'PAID') return 'success'
+  if (isPreparing(status)) return 'warning'
+  if (isPickedUpLike(status)) return 'success'
   if (status === 'CANCELLED') return 'info'
   if (status === 'USER_CANCELLED_AFTER_PAY') return 'info'
   return 'warning'
+}
+
+async function confirmPickUp() {
+  if (!detail.value?.id) return
+  pickUpLoading.value = true
+  try {
+    const base = isHq.value ? '/admin/orders' : '/admin/my-branch/orders'
+    const { data } = await api.post(`${base}/${detail.value.id}/pick-up`)
+    detail.value = data
+    ElMessage.success('已确认取餐')
+    await load()
+  } catch (e) {
+    ElMessage.error(e.message)
+  } finally {
+    pickUpLoading.value = false
+  }
 }
 
 /** 解析订单行 optionsSnapshot JSON，格式化为「栏名：选项 · …」展示文案。 */

@@ -15,6 +15,7 @@ public record ProductDetailDto(
         String updatedAt,
         int inventory,
         int dailyInventory,
+        int prepSeconds,
         /** 顾客端接口下发低库存阈值；管理端可为 null。 */
         Integer lowStockThreshold,
         List<ProductOptionGroupDto> optionGroups

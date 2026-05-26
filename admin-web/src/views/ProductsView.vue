@@ -9,6 +9,11 @@
       <el-table-column prop="price" label="价格" width="100" />
       <el-table-column prop="inventory" label="可售库存" width="100" />
       <el-table-column prop="dailyInventory" label="每日配额" width="100" />
+      <el-table-column prop="prepSeconds" label="制作时长" width="110">
+        <template #default="{ row }">
+          {{ row.prepSeconds }} 秒
+        </template>
+      </el-table-column>
       <el-table-column prop="shelfStatus" label="上架" width="100">
         <template #default="{ row }">
           <el-tag :type="row.shelfStatus === 'ON_SHELF' ? 'success' : 'info'">
@@ -84,6 +89,10 @@
         <el-form-item label="每日配额">
           <el-input-number v-model="form.dailyInventory" :min="0" :step="1" :precision="0" />
         </el-form-item>
+        <el-form-item label="制作时长" required>
+          <el-input-number v-model="form.prepSeconds" :min="1" :max="3600" :step="30" :precision="0" />
+          <span class="prep-hint">秒（1～3600）</span>
+        </el-form-item>
         <el-divider content-position="left">规格选项（每栏单选，顾客下单必选）</el-divider>
         <div class="option-toolbar">
           <el-button type="primary" link @click="addOptionGroup">添加规格栏</el-button>
@@ -135,6 +144,7 @@ const form = ref({
   shelfStatus: 'ON_SHELF',
   inventory: 0,
   dailyInventory: 0,
+  prepSeconds: 180,
   optionGroups: []
 })
 let editId = null
@@ -264,6 +274,7 @@ function openEdit(row) {
     shelfStatus: row.shelfStatus,
     inventory: Number(row.inventory ?? 0),
     dailyInventory: Number(row.dailyInventory ?? 0),
+    prepSeconds: Number(row.prepSeconds ?? 180),
     optionGroups: normalizeOptionGroups(row.optionGroups)
   }
   dialog.value = true
@@ -278,6 +289,7 @@ function resetForm() {
     shelfStatus: 'ON_SHELF',
     inventory: 0,
     dailyInventory: 0,
+    prepSeconds: 180,
     optionGroups: []
   }
 }
@@ -309,6 +321,7 @@ async function save() {
       shelfStatus: form.value.shelfStatus,
       inventory: form.value.inventory ?? 0,
       dailyInventory: form.value.dailyInventory ?? 0,
+      prepSeconds: form.value.prepSeconds ?? 180,
       optionGroups: buildOptionGroupsPayload()
     }
     if (editing.value && editId) {
@@ -385,5 +398,10 @@ onMounted(load)
   align-items: center;
   gap: 8px;
   margin-bottom: 8px;
+}
+.prep-hint {
+  margin-left: 8px;
+  font-size: 12px;
+  color: #909399;
 }
 </style>

@@ -8,6 +8,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -35,5 +36,11 @@ public class AdminMyBranchOrderController {
     @GetMapping("/{id}")
     public OrderDetailDto get(@AuthenticationPrincipal AuthUser user, @PathVariable Long id) {
         return orderService.getOrder(user, id);
+    }
+
+    /** 网点店员确认顾客已取餐，订单由制作中变为已取餐。 */
+    @PostMapping("/{id}/pick-up")
+    public OrderDetailDto pickUp(@AuthenticationPrincipal AuthUser user, @PathVariable Long id) {
+        return orderService.markPickedUp(user, id);
     }
 }

@@ -18,6 +18,10 @@ public record OrderDetailDto(
         String cancelReason,
         Long branchId,
         String branchName,
+        String estimatedPickupAt,
+        String pickedUpAt,
+        Integer prepSecondsTotal,
+        Integer estimatedWaitMinutes,
         List<OrderItemDto> items
 ) {
 }

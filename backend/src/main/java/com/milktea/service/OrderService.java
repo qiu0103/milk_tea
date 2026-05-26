@@ -10,6 +10,7 @@ import com.milktea.domain.CartItemStatus;
 import com.milktea.domain.OrderCancelReason;
 import com.milktea.domain.OrderItem;
 import com.milktea.domain.OrderStatus;
+import com.milktea.domain.OrderStatuses;
 import com.milktea.domain.Product;
 import com.milktea.domain.ProductOptionGroup;
 import com.milktea.domain.ProductOptionValue;
@@ -24,6 +25,7 @@ import com.milktea.repository.ProductOptionValueRepository;
 import com.milktea.repository.ProductRepository;
 import com.milktea.repository.ShopOrderRepository;
 import com.milktea.repository.UserRepository;
+import com.milktea.service.pickup.PickupEstimateService;
 import com.milktea.service.rank.BranchSalesRankRedisWriter;
 import com.milktea.security.AdminRoles;
 import com.milktea.security.AuthUser;
@@ -134,6 +136,7 @@ public class OrderService {
     private final ProductInventoryService productInventoryService;
     private final UserPointService userPointService;
     private final ObjectProvider<BranchSalesRankRedisWriter> rankRedisWriter;
+    private final PickupEstimateService pickupEstimateService;
     private final OrderNoGenerator orderNoGenerator;
 
     public OrderService(
@@ -151,6 +154,7 @@ public class OrderService {
             ProductInventoryService productInventoryService,
             UserPointService userPointService,
             ObjectProvider<BranchSalesRankRedisWriter> rankRedisWriter,
+            PickupEstimateService pickupEstimateService,
             OrderNoGenerator orderNoGenerator
     ) {
         this.shopOrderRepository = shopOrderRepository;
@@ -173,6 +177,7 @@ public class OrderService {
         this.productInventoryService = productInventoryService;
         this.userPointService = userPointService;
         this.rankRedisWriter = rankRedisWriter;
+        this.pickupEstimateService = pickupEstimateService;
         this.orderNoGenerator = orderNoGenerator;
     }
 
@@ -195,6 +200,22 @@ public class OrderService {
 
     private void notifyRankCancelledAfterPay(Long orderId) {
         afterCommit(() -> rankRedisWriter.ifAvailable(w -> w.applyCancelledAfterPay(orderId)));
+    }
+
+    /** 支付成功后补写预估取餐时刻（幂等入口，供 payCore 调用）。 */
+    private void ensurePickupEstimate(Long orderId) {
+        ShopOrder order = shopOrderRepository.findById(orderId)
+                .orElseThrow(() -> ApiException.notFound("订单不存在"));
+        pickupEstimateService.applyAfterPayment(order);
+    }
+
+    /** 事务提交后从 Redis 制作队列出队（确认已取餐 / 支付后退单）。 */
+    private void notifyPickupDequeue(Long orderId) {
+        afterCommit(() -> shopOrderRepository.findById(orderId).ifPresent(o -> {
+            if (o.getBranch() != null) {
+                pickupEstimateService.dequeueAfterStatusChange(o.getBranch().getId(), orderId);
+            }
+        }));
     }
 
     @Transactional
@@ -264,7 +285,7 @@ public class OrderService {
                 o.setCancelReason(OrderCancelReason.USER_CANCEL);
                 o.setUpdatedAt(now);
                 shopOrderRepository.save(o);
-            } else if (o.getStatus() == OrderStatus.PAID) {
+            } else if (OrderStatuses.isPaidLike(o.getStatus())) {
                 // 购物车行未及时标为 PAID 时与用户端展示不一致：对齐后这些行将不再出现在下单候选中
                 markCartItemsPaidForOrder(oid);
             } else {
@@ -408,8 +429,11 @@ public class OrderService {
 
         Instant start = requested.atDay(1).atStartOfDay(DISPLAY_ZONE).toInstant();
         Instant end = requested.plusMonths(1).atDay(1).atStartOfDay(DISPLAY_ZONE).toInstant();
-        List<ShopOrder> paid = shopOrderRepository.findByUserIdAndStatusAndPaidAtGreaterThanEqualAndPaidAtLessThan(
-                user.id(), OrderStatus.PAID, start, end);
+        List<ShopOrder> paid = shopOrderRepository.findByUserIdAndStatusInAndPaidAtRange(
+                user.id(),
+                List.of(OrderStatus.PREPARING, OrderStatus.PICKED_UP, OrderStatus.PAID),
+                start,
+                end);
         List<Integer> days = paid.stream()
                 .map(o -> o.getPaidAt().atZone(DISPLAY_ZONE).toLocalDate().getDayOfMonth())
                 .distinct()
@@ -468,36 +492,87 @@ public class OrderService {
         }
         ShopOrder order = shopOrderRepository.findByIdAndUserId(orderId, user.id())
                 .orElseThrow(() -> ApiException.forbidden("不可操作他人订单"));
-        if (order.getStatus() == OrderStatus.PAID) {
+
+        //判断是否把订单放入队列了
+        if (OrderStatuses.isInPrepQueue(order.getStatus())) {
             markCartItemsPaidForOrder(orderId);
+            ensurePickupEstimate(orderId);
             return new PayResultDto(order.getId(), order.getOrderNo(), order.getStatus().name(), true);
         }
         if (order.getStatus() != OrderStatus.PENDING_PAYMENT) {
             throw ApiException.conflict("订单状态不可支付");
         }
+
+        //算积分
         int earned = pointsFromOrderTotal(order.getTotalAmount());
         Instant now = Instant.now();
-        int rows = shopOrderRepository.markPaidIfStillPending(
+
+        //修改订单状态为制作中
+        int rows = shopOrderRepository.markPreparingIfStillPending(
                 orderId,
                 user.id(),
                 OrderStatus.PENDING_PAYMENT,
-                OrderStatus.PAID,
+                OrderStatus.PREPARING,
                 now,
                 now
         );
         if (rows == 0) {
             ShopOrder fresh = shopOrderRepository.findByIdAndUserId(orderId, user.id())
                     .orElseThrow(() -> ApiException.forbidden("不可操作他人订单"));
-            if (fresh.getStatus() == OrderStatus.PAID) {
+            if (OrderStatuses.isInPrepQueue(fresh.getStatus())) {
                 markCartItemsPaidForOrder(orderId);
+                ensurePickupEstimate(orderId);
                 return new PayResultDto(fresh.getId(), fresh.getOrderNo(), fresh.getStatus().name(), true);
             }
             throw ApiException.conflict("订单状态不可支付");
         }
+
+        //清空购物车
         markCartItemsPaidForOrder(orderId);
+
+        //算积分
         adjustUserPointsOrThrow(order.getUserId(), earned, order.getOrderNo());
+
+        //取餐预估时间
+        ensurePickupEstimate(orderId);
+
+        //销量排行榜
         notifyRankPaid(orderId);
-        return new PayResultDto(order.getId(), order.getOrderNo(), OrderStatus.PAID.name(), false);
+        return new PayResultDto(order.getId(), order.getOrderNo(), OrderStatus.PREPARING.name(), false);
+    }
+
+    /**
+     * 网点或总部确认已取餐：{@code PREPARING → PICKED_UP}，写入 {@code picked_up_at} 并出队。
+     * 已 {@code PICKED_UP} 时幂等返回详情。
+     */
+    @Transactional
+    public OrderDetailDto markPickedUp(AuthUser viewer, Long orderId) {
+        if (!AdminRoles.isHeadquarters(viewer.role())
+                && (!AdminRoles.isBranch(viewer.role()) || viewer.branchId() == null)) {
+            throw ApiException.forbidden("无权限");
+        }
+        ShopOrder existing = shopOrderRepository.findById(orderId)
+                .orElseThrow(() -> ApiException.notFound("订单不存在"));
+        if (existing.getStatus() == OrderStatus.PICKED_UP) {
+            return toDetail(existing);
+        }
+        Long branchId = existing.getBranch().getId();
+        if (AdminRoles.isBranch(viewer.role()) && !viewer.branchId().equals(branchId)) {
+            throw ApiException.forbidden("无权限");
+        }
+        Instant now = Instant.now();
+        int rows = shopOrderRepository.markPickedUpIfPreparing(
+                orderId,
+                branchId,
+                OrderStatus.PICKED_UP,
+                OrderStatus.PREPARING,
+                now
+        );
+        if (rows == 0) {
+            throw ApiException.conflict("订单非制作中，无法确认取餐");
+        }
+        notifyPickupDequeue(orderId);
+        return getOrder(viewer, orderId);
     }
 
     /**
@@ -513,7 +588,10 @@ public class OrderService {
         if (order.getStatus() == OrderStatus.USER_CANCELLED_AFTER_PAY) {
             return toDetail(order);
         }
-        if (order.getStatus() != OrderStatus.PAID) {
+        if (order.getStatus() == OrderStatus.PICKED_UP) {
+            throw ApiException.conflict("已取餐订单不可退单");
+        }
+        if (!OrderStatuses.isInPrepQueue(order.getStatus())) {
             throw ApiException.conflict("当前订单状态不可退单");
         }
         if (order.getPaidAt() == null) {
@@ -527,10 +605,10 @@ public class OrderService {
         }
         List<OrderItem> lines = order.getItems().stream().toList();
         int earned = pointsFromOrderTotal(order.getTotalAmount());
-        int rows = shopOrderRepository.markUserCancelledAfterPayIfStillPaid(
+        int rows = shopOrderRepository.markUserCancelledAfterPayIfStillInPrepQueue(
                 orderId,
                 user.id(),
-                OrderStatus.PAID,
+                OrderStatus.PREPARING,
                 OrderStatus.USER_CANCELLED_AFTER_PAY,
                 now,
                 OrderCancelReason.USER_PAY_WINDOW,
@@ -548,6 +626,7 @@ public class OrderService {
         productInventoryService.releaseForOrderLines(order.getBranch().getId(), lines);
         revertPaidCartItemsAfterUserCancelledPaidOrder(orderId);
         notifyRankCancelledAfterPay(orderId);
+        notifyPickupDequeue(orderId);
         ShopOrder result = shopOrderRepository.findByIdAndUserId(orderId, user.id())
                 .orElseThrow(() -> ApiException.forbidden("不可操作他人订单"));
         return toDetail(result);
@@ -690,6 +769,7 @@ public class OrderService {
         }
     }
 
+    /** 顾客端/管理端展示用：填充预估取餐时刻、已取餐时刻及剩余等待分钟数。 */
     private OrderDetailDto toDetail(ShopOrder o) {
         var items = o.getItems().stream()
                 .map(this::toItemDto)
@@ -699,10 +779,18 @@ public class OrderService {
         Duration cancelWindow = orderProperties.getCancelAfterPayWindow();
         boolean canCancelAfterPay = false;
         String refundableUntil = null;
-        if (o.getStatus() == OrderStatus.PAID && o.getPaidAt() != null) {
+        if (OrderStatuses.isInPrepQueue(o.getStatus()) && o.getPaidAt() != null) {
             Instant until = o.getPaidAt().plus(cancelWindow);
             refundableUntil = formatInstant(until);
             canCancelAfterPay = now.isBefore(until);
+        }
+        String estimatedPickupAt =
+                o.getEstimatedPickupAt() != null ? formatInstant(o.getEstimatedPickupAt()) : null;
+        String pickedUpAt = o.getPickedUpAt() != null ? formatInstant(o.getPickedUpAt()) : null;
+        Integer estimatedWaitMinutes = null;
+        if (OrderStatuses.isInPrepQueue(o.getStatus()) && o.getEstimatedPickupAt() != null) {
+            long seconds = Duration.between(now, o.getEstimatedPickupAt()).getSeconds();
+            estimatedWaitMinutes = seconds > 0 ? (int) Math.ceil(seconds / 60.0) : 0;
         }
         String cancelledAt = o.getCancelledAt() != null ? formatInstant(o.getCancelledAt()) : null;
         String cancelReason = o.getCancelReason() != null ? o.getCancelReason().name() : null;
@@ -723,6 +811,10 @@ public class OrderService {
                 cancelReason,
                 branchId,
                 branchName,
+                estimatedPickupAt,
+                pickedUpAt,
+                o.getPrepSecondsTotal(),
+                estimatedWaitMinutes,
                 items
         );
     }
@@ -1191,12 +1283,17 @@ public class OrderService {
             order.addItem(line);
         }
         order.setTotalAmount(total);
-        if (target == OrderStatus.PENDING_PAYMENT || target == OrderStatus.PAID) {
+        if (target == OrderStatus.PENDING_PAYMENT
+                || target == OrderStatus.PAID
+                || target == OrderStatus.PREPARING
+                || target == OrderStatus.PICKED_UP) {
             productInventoryService.deductForNewPendingOrder(defaultBranch.getId(), order.getItems());
         }
         applyImportedFinalStatus(order, target, paidAt, cancelledAt);
         shopOrderRepository.save(order);
-        if (target == OrderStatus.PAID) {
+        if (target == OrderStatus.PAID
+                || target == OrderStatus.PREPARING
+                || target == OrderStatus.PICKED_UP) {
             notifyRankPaid(order.getId());
         }
     }
@@ -1213,8 +1310,22 @@ public class OrderService {
             case PENDING_PAYMENT -> {
             }
             case PAID -> {
-                order.setStatus(OrderStatus.PAID);
+                Instant t = paidAt != null ? paidAt : now;
+                order.setStatus(OrderStatus.PICKED_UP);
+                order.setPaidAt(t);
+                order.setPickedUpAt(t);
+                order.setUpdatedAt(now);
+            }
+            case PREPARING -> {
+                order.setStatus(OrderStatus.PREPARING);
                 order.setPaidAt(paidAt != null ? paidAt : now);
+                order.setUpdatedAt(now);
+            }
+            case PICKED_UP -> {
+                Instant t = paidAt != null ? paidAt : now;
+                order.setStatus(OrderStatus.PICKED_UP);
+                order.setPaidAt(t);
+                order.setPickedUpAt(t);
                 order.setUpdatedAt(now);
             }
             case CANCELLED -> {

@@ -10,6 +10,8 @@ import com.milktea.domain.ProductShelfStatus;
 import com.milktea.domain.Role;
 import com.milktea.repository.BranchProductRepository;
 import com.milktea.repository.ProductRepository;
+import com.milktea.service.pickup.MysqlProductPrepStore;
+import com.milktea.service.pickup.ProductPrepStore;
 import com.milktea.security.AuthUser;
 import com.milktea.web.dto.AdminOptionGroupRequest;
 import com.milktea.web.dto.AdminOptionValueRequest;
@@ -39,19 +41,22 @@ public class ProductService {
     private final InventoryProperties inventoryProperties;
     private final BranchGateService branchGateService;
     private final BranchCatalogService branchCatalogService;
+    private final ProductPrepStore productPrepStore;
 
     public ProductService(
             ProductRepository productRepository,
             BranchProductRepository branchProductRepository,
             InventoryProperties inventoryProperties,
             BranchGateService branchGateService,
-            BranchCatalogService branchCatalogService
+            BranchCatalogService branchCatalogService,
+            ProductPrepStore productPrepStore
     ) {
         this.productRepository = productRepository;
         this.branchProductRepository = branchProductRepository;
         this.inventoryProperties = inventoryProperties;
         this.branchGateService = branchGateService;
         this.branchCatalogService = branchCatalogService;
+        this.productPrepStore = productPrepStore;
     }
 
     public PageResponse<ProductSummaryDto> listOnShelfForCustomer(
@@ -99,6 +104,7 @@ public class ProductService {
         apply(p, req);
         p.setDeleted(false);
         productRepository.save(p);
+        productPrepStore.putPrepSeconds(p.getId(), p.getPrepSeconds());
         branchCatalogService.ensureProductRowsForEveryBranch(p);
         return toDetailAdmin(p);
     }
@@ -110,6 +116,7 @@ public class ProductService {
         apply(p, req);
         p.setUpdatedAt(java.time.Instant.now());
         productRepository.save(p);
+        productPrepStore.putPrepSeconds(p.getId(), p.getPrepSeconds());
         branchCatalogService.syncMasterInventoryFromProductToExistingRows(p);
         return toDetailAdmin(p);
     }
@@ -120,6 +127,7 @@ public class ProductService {
                 .orElseThrow(() -> ApiException.notFound("商品不存在"));
         p.setDeleted(true);
         p.setUpdatedAt(java.time.Instant.now());
+        productPrepStore.removePrepSeconds(id);
     }
 
     public Product getSellableProductOrThrow(Long productId) {
@@ -148,6 +156,8 @@ public class ProductService {
         p.setShelfStatus(req.shelfStatus());
         p.setInventory(req.inventory());
         p.setDailyInventory(req.dailyInventory());
+        MysqlProductPrepStore.validate(req.prepSeconds());
+        p.setPrepSeconds(req.prepSeconds());
         replaceOptionGroups(p, req);
     }
 
@@ -194,6 +204,7 @@ public class ProductService {
                 p.getUpdatedAt().toString(),
                 p.getInventory(),
                 p.getDailyInventory(),
+                p.getPrepSeconds(),
                 null,
                 mapOptionGroups(p));
     }
@@ -211,6 +222,7 @@ public class ProductService {
                 p.getUpdatedAt().toString(),
                 inventory,
                 dailyInventory,
+                p.getPrepSeconds(),
                 inventoryProperties.getLowStockThreshold(),
                 mapOptionGroups(p));
     }

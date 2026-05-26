@@ -168,7 +168,7 @@ class PointsConcurrencyIntegrationTest {
 
         assertEquals(n * POINTS_PER_ORDER, totalPointsOf(customer.getId()));
         for (Long id : orderIds) {
-            assertEquals(OrderStatus.PAID, shopOrderRepository.findById(id).orElseThrow().getStatus());
+            assertEquals(OrderStatus.PREPARING, shopOrderRepository.findById(id).orElseThrow().getStatus());
         }
     }
 
@@ -204,7 +204,7 @@ class PointsConcurrencyIntegrationTest {
         assertTrue(pool.awaitTermination(10, TimeUnit.SECONDS));
 
         assertEquals(POINTS_PER_ORDER, totalPointsOf(customer.getId()));
-        assertEquals(OrderStatus.PAID, shopOrderRepository.findById(orderId).orElseThrow().getStatus());
+        assertEquals(OrderStatus.PREPARING, shopOrderRepository.findById(orderId).orElseThrow().getStatus());
     }
 
     /**

@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -21,6 +22,20 @@ public interface ShopOrderRepository extends JpaRepository<ShopOrder, Long> {
             OrderStatus status,
             Instant paidFromInclusive,
             Instant paidToExclusive
+    );
+
+    @Query("""
+            SELECT o FROM ShopOrder o
+            WHERE o.userId = :userId
+              AND o.status IN :statuses
+              AND o.paidAt >= :paidFrom
+              AND o.paidAt < :paidTo
+            """)
+    List<ShopOrder> findByUserIdAndStatusInAndPaidAtRange(
+            @Param("userId") Long userId,
+            @Param("statuses") Collection<OrderStatus> statuses,
+            @Param("paidFrom") Instant paidFromInclusive,
+            @Param("paidTo") Instant paidToExclusive
     );
 
     List<ShopOrder> findAllByStatusAndCreatedAtBefore(OrderStatus status, Instant createdBefore);
@@ -35,25 +50,58 @@ public interface ShopOrderRepository extends JpaRepository<ShopOrder, Long> {
 
     Page<ShopOrder> findAllByBranch_IdOrderByCreatedAtDesc(Long branchId, Pageable pageable);
 
-    /** 仅当仍为待支付时置为已支付，用于支付幂等与并发下最多成功一次。 */
+    /** 仅当仍为待支付时置为制作中，用于支付幂等与并发下最多成功一次。 */
     @Modifying(clearAutomatically = true)
     @Query("""
             UPDATE ShopOrder o
-            SET o.status = :paid,
+            SET o.status = :preparing,
                 o.paidAt = :paidAt,
                 o.updatedAt = :updatedAt
             WHERE o.id = :id AND o.userId = :userId AND o.status = :pending
             """)
-    int markPaidIfStillPending(
+    int markPreparingIfStillPending(
             @Param("id") Long id,
             @Param("userId") Long userId,
             @Param("pending") OrderStatus pending,
-            @Param("paid") OrderStatus paid,
+            @Param("preparing") OrderStatus preparing,
             @Param("paidAt") Instant paidAt,
             @Param("updatedAt") Instant updatedAt
     );
 
-    /** 仅当仍为已支付时置为支付后用户退单终态，用于退单幂等与并发下最多成功一次。 */
+    /** 支付入队后持久化本单制作秒数快照与预估取餐时刻。 */
+    @Modifying(clearAutomatically = true)
+    @Query("""
+            UPDATE ShopOrder o
+            SET o.prepSecondsTotal = :prepTotal,
+                o.estimatedPickupAt = :estimatedPickupAt,
+                o.updatedAt = :updatedAt
+            WHERE o.id = :id
+            """)
+    int updatePickupEstimate(
+            @Param("id") Long id,
+            @Param("prepTotal") int prepTotal,
+            @Param("estimatedPickupAt") Instant estimatedPickupAt,
+            @Param("updatedAt") Instant updatedAt
+    );
+
+    /** 仅当仍为制作中时置为已取餐。 */
+    @Modifying(clearAutomatically = true)
+    @Query("""
+            UPDATE ShopOrder o
+            SET o.status = :pickedUp,
+                o.pickedUpAt = :now,
+                o.updatedAt = :now
+            WHERE o.id = :id AND o.branch.id = :branchId AND o.status = :preparing
+            """)
+    int markPickedUpIfPreparing(
+            @Param("id") Long id,
+            @Param("branchId") Long branchId,
+            @Param("pickedUp") OrderStatus pickedUp,
+            @Param("preparing") OrderStatus preparing,
+            @Param("now") Instant now
+    );
+
+    /** 仅当仍为制作中时置为支付后用户退单终态。 */
     @Modifying(clearAutomatically = true)
     @Query("""
             UPDATE ShopOrder o
@@ -61,17 +109,63 @@ public interface ShopOrderRepository extends JpaRepository<ShopOrder, Long> {
                 o.cancelledAt = :cancelledAt,
                 o.cancelReason = :cancelReason,
                 o.updatedAt = :updatedAt
-            WHERE o.id = :id AND o.userId = :userId AND o.status = :paid
+            WHERE o.id = :id AND o.userId = :userId AND o.status = :preparing
             """)
-    int markUserCancelledAfterPayIfStillPaid(
+    int markUserCancelledAfterPayIfStillInPrepQueue(
             @Param("id") Long id,
             @Param("userId") Long userId,
-            @Param("paid") OrderStatus paid,
+            @Param("preparing") OrderStatus preparing,
             @Param("cancelled") OrderStatus cancelled,
             @Param("cancelledAt") Instant cancelledAt,
             @Param("cancelReason") OrderCancelReason cancelReason,
             @Param("updatedAt") Instant updatedAt
     );
+
+    /** 同网点、支付早于本单的制作中订单，累加 {@code prep_seconds_total}（Redis 降级用）。 */
+    @Query(value = """
+            SELECT COALESCE(SUM(o.prep_seconds_total), 0)
+            FROM orders o
+            WHERE o.branch_id = :branchId
+              AND o.status = 'PREPARING'
+              AND o.paid_at IS NOT NULL
+              AND o.paid_at < :paidAt
+              AND o.id <> :orderId
+            """, nativeQuery = true)
+    Long sumPrepSecondsAheadInQueue(
+            @Param("branchId") Long branchId,
+            @Param("orderId") Long orderId,
+            @Param("paidAt") Instant paidAt
+    );
+
+    /** 存在制作中订单的网点 ID 列表（对账 Job 遍历用）。 */
+    @Query("""
+            SELECT DISTINCT o.branch.id FROM ShopOrder o
+            WHERE o.status IN :statuses AND o.paidAt IS NOT NULL
+            """)
+    List<Long> findDistinctBranchIdsWithActivePrepQueue(
+            @Param("statuses") Collection<OrderStatus> statuses
+    );
+
+    default List<Long> findDistinctBranchIdsWithActivePrepQueue() {
+        return findDistinctBranchIdsWithActivePrepQueue(List.of(OrderStatus.PREPARING));
+    }
+
+    /** 按 {@code paid_at ASC} 列出网点制作队列订单（对账重建 Redis 用）。 */
+    @Query("""
+            SELECT o FROM ShopOrder o
+            WHERE o.branch.id = :branchId
+              AND o.status IN :statuses
+              AND o.paidAt IS NOT NULL
+            ORDER BY o.paidAt ASC, o.id ASC
+            """)
+    List<ShopOrder> findPrepQueueOrdersByBranch(
+            @Param("branchId") Long branchId,
+            @Param("statuses") Collection<OrderStatus> statuses
+    );
+
+    default List<ShopOrder> findPrepQueueOrdersByBranch(Long branchId) {
+        return findPrepQueueOrdersByBranch(branchId, List.of(OrderStatus.PREPARING));
+    }
 
     @Query(value = """
             SELECT b.id, b.name,
@@ -79,7 +173,7 @@ public interface ShopOrderRepository extends JpaRepository<ShopOrder, Long> {
                    COALESCE(SUM(o.total_amount), 0)
             FROM orders o
             INNER JOIN branches b ON b.id = o.branch_id AND b.deleted = 0
-            WHERE o.status = 'PAID'
+            WHERE o.status IN ('PREPARING', 'PICKED_UP', 'PAID')
               AND o.paid_at >= :rangeStart AND o.paid_at < :rangeEnd
             GROUP BY b.id, b.name
             ORDER BY COUNT(o.id) DESC, b.id ASC
@@ -97,7 +191,7 @@ public interface ShopOrderRepository extends JpaRepository<ShopOrder, Long> {
                    COALESCE(SUM(o.total_amount), 0)
             FROM orders o
             INNER JOIN branches b ON b.id = o.branch_id AND b.deleted = 0
-            WHERE o.status = 'PAID'
+            WHERE o.status IN ('PREPARING', 'PICKED_UP', 'PAID')
               AND o.paid_at >= :rangeStart AND o.paid_at < :rangeEnd
             GROUP BY b.id
             ORDER BY COUNT(o.id) DESC, b.id ASC

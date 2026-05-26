@@ -57,6 +57,15 @@ public class ShopOrder {
     @Column(name = "paid_at")
     private Instant paidAt;
 
+    @Column(name = "prep_seconds_total")
+    private Integer prepSecondsTotal;
+
+    @Column(name = "estimated_pickup_at")
+    private Instant estimatedPickupAt;
+
+    @Column(name = "picked_up_at")
+    private Instant pickedUpAt;
+
     @Column(name = "cancelled_at")
     private Instant cancelledAt;
 
@@ -138,6 +147,30 @@ public class ShopOrder {
 
     public void setPaidAt(Instant paidAt) {
         this.paidAt = paidAt;
+    }
+
+    public Integer getPrepSecondsTotal() {
+        return prepSecondsTotal;
+    }
+
+    public void setPrepSecondsTotal(Integer prepSecondsTotal) {
+        this.prepSecondsTotal = prepSecondsTotal;
+    }
+
+    public Instant getEstimatedPickupAt() {
+        return estimatedPickupAt;
+    }
+
+    public void setEstimatedPickupAt(Instant estimatedPickupAt) {
+        this.estimatedPickupAt = estimatedPickupAt;
+    }
+
+    public Instant getPickedUpAt() {
+        return pickedUpAt;
+    }
+
+    public void setPickedUpAt(Instant pickedUpAt) {
+        this.pickedUpAt = pickedUpAt;
     }
 
     public Instant getCancelledAt() {

@@ -6,8 +6,16 @@
       <text class="row">状态 {{ statusText }}</text>
       <text class="row strong">应付 ¥{{ order.totalAmount }}</text>
       <text class="row sub" v-if="order.paidAt">支付时间 {{ order.paidAt }}</text>
-      <text class="row sub" v-if="order.refundableUntil && order.status === 'PAID'">
+      <text class="row sub highlight" v-if="isPreparing(order.status) && order.estimatedPickupAt">
+        预估取餐 {{ order.estimatedPickupAt }}
+        <text v-if="order.estimatedWaitMinutes != null">（约 {{ order.estimatedWaitMinutes }} 分钟）</text>
+      </text>
+      <text class="row sub" v-if="order.refundableUntil && isPreparing(order.status)">
         退单截止 {{ order.refundableUntil }}
+      </text>
+      <text v-if="isPickedUpLike(order.status)" class="row picked">
+        已取餐
+        <text v-if="order.pickedUpAt" class="sub-block">（{{ order.pickedUpAt }}）</text>
       </text>
     </view>
     <view class="card">
@@ -40,7 +48,7 @@
     >
       申请退单（限时）
     </button>
-    <view v-else-if="order.status === 'PAID'" class="done">支付完成</view>
+    <view v-else-if="isPreparing(order.status)" class="done">制作中，请到店取餐</view>
     <view v-else-if="order.status === 'USER_CANCELLED_AFTER_PAY'" class="cancelled">
       已退单（支付后限时）
       <text v-if="order.cancelledAt" class="sub-block">退单时间 {{ order.cancelledAt }}</text>
@@ -59,10 +67,19 @@ const paying = ref(false)
 const cancelling = ref(false)
 let oid = 0
 
+function isPreparing(s) {
+  return s === 'PREPARING'
+}
+
+function isPickedUpLike(s) {
+  return s === 'PICKED_UP' || s === 'PAID'
+}
+
 const statusText = computed(() => {
   if (!order.value) return ''
   const s = order.value.status
-  if (s === 'PAID') return '已支付'
+  if (isPreparing(s)) return '制作中'
+  if (isPickedUpLike(s)) return '已取餐'
   if (s === 'USER_CANCELLED_AFTER_PAY') return '已退单'
   if (s === 'CANCELLED') return '已取消'
   return '待支付'
@@ -222,5 +239,13 @@ async function cancelAfterPay() {
 }
 .cancel-pay-hover {
   opacity: 0.75;
+}
+.highlight {
+  color: #c97a3c;
+  font-size: 26rpx;
+}
+.picked {
+  color: #52c41a;
+  font-weight: 600;
 }
 </style>

@@ -7,6 +7,9 @@
       </view>
       <text class="amt">¥{{ o.totalAmount }}</text>
       <text class="time">{{ o.createdAt }}</text>
+      <text class="eta" v-if="isPreparing(o.status) && o.estimatedPickupAt">
+        预估取餐 {{ o.estimatedPickupAt }}
+      </text>
     </view>
     <view class="empty" v-if="!loading && !list.length">暂无订单</view>
   </view>
@@ -42,15 +45,25 @@ function open(id) {
   uni.navigateTo({ url: '/pages/order-detail/order-detail?id=' + id })
 }
 
+function isPreparing(s) {
+  return s === 'PREPARING'
+}
+
+function isPickedUpLike(s) {
+  return s === 'PICKED_UP' || s === 'PAID'
+}
+
 function orderStatusText(s) {
-  if (s === 'PAID') return '已支付'
+  if (isPreparing(s)) return '制作中'
+  if (isPickedUpLike(s)) return '已取餐'
   if (s === 'USER_CANCELLED_AFTER_PAY') return '已退单'
   if (s === 'CANCELLED') return '已取消'
   return '待支付'
 }
 
 function statusTagClass(s) {
-  if (s === 'PAID') return 'ok'
+  if (isPreparing(s)) return 'prep'
+  if (isPickedUpLike(s)) return 'ok'
   if (s === 'USER_CANCELLED_AFTER_PAY') return 'off'
   if (s === 'CANCELLED') return 'off'
   return ''
@@ -87,9 +100,19 @@ function statusTagClass(s) {
   padding: 4rpx 12rpx;
   border-radius: 8rpx;
 }
+.tag.prep {
+  color: #d48806;
+  background: #fffbe6;
+}
 .tag.ok {
   color: #52c41a;
   background: #f6ffed;
+}
+.eta {
+  font-size: 22rpx;
+  color: #c97a3c;
+  margin-top: 6rpx;
+  display: block;
 }
 .tag.off {
   color: #8c8c8c;

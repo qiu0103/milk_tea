@@ -28,7 +28,7 @@ spring:
     init:
       mode: always
       continue-on-error: true
-      schema-locations: classpath:db/migrate-order-status-to-varchar.sql,classpath:db/migrate-users-points.sql,classpath:db/migrate-user-point.sql,classpath:db/migrate-branch.sql,classpath:db/migrate-branch-daily-top-index.sql,classpath:db/migrate-user-phone.sql
+      schema-locations: classpath:db/migrate-order-status-to-varchar.sql,classpath:db/migrate-users-points.sql,classpath:db/migrate-user-point.sql,classpath:db/migrate-branch.sql,classpath:db/migrate-branch-daily-top-index.sql,classpath:db/migrate-user-phone.sql,classpath:db/migrate-pickup-estimate.sql
   data:
     redis:
       host: ${REDIS_HOST:127.0.0.1}
@@ -112,6 +112,15 @@ milktea:
       key-prefix: "milktea:idem:"
       pay-ttl: 24h
       processing-ttl: 60s
+
+  pickup:
+    product-prep-key: "milktea:product:prep"
+    branch-queue-key-prefix: "milktea:branch:"
+    branch-queue-key-suffix: ":queue"
+    order-prep-key: "milktea:order:prep"
+    reconcile-enabled: true
+    reconcile-cron: "0 15 3 * * *"
+    reconcile-zone: Asia/Shanghai
 
 springdoc:
   api-docs:

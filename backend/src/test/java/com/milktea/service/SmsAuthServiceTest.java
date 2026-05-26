@@ -123,7 +123,7 @@ class SmsAuthServiceTest {
         User admin = new User();
         admin.setId(2L);
         admin.setUsername("admin");
-        admin.setRole(Role.ADMIN);
+        admin.setRole(Role.ADMIN_HQ);
         when(smsCodeStore.isLocked(PHONE)).thenReturn(false);
         when(smsCodeStore.getAndDeleteCode(PHONE)).thenReturn(Optional.of(CODE));
         when(userRepository.findFetchedForLoginByPhone(PHONE)).thenReturn(Optional.of(admin));
