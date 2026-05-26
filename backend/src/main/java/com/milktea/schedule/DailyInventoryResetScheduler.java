@@ -17,6 +17,7 @@ public class DailyInventoryResetScheduler {
     private final OrderService orderService;
     private final ProductInventoryService productInventoryService;
 
+    /** 创建 DailyInventoryResetScheduler 实例。 */
     public DailyInventoryResetScheduler(
             OrderService orderService,
             ProductInventoryService productInventoryService
@@ -34,6 +35,7 @@ public class DailyInventoryResetScheduler {
     public DailyInventoryResetResponse resetDailyInventory() {
         orderService.cancelStalePendingPaymentOrdersDueNow();
         productInventoryService.alignInventoryToDailyQuotaNow();
+        /** 处理每日库存resetscheduler的 DailyInventoryResetResponse 逻辑。 */
         return new DailyInventoryResetResponse(true, "已关闭超时待支付订单并同步每日可售库存");
     }
 }

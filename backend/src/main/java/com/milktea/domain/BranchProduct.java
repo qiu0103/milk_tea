@@ -48,66 +48,82 @@ public class BranchProduct {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt = Instant.now();
 
+    /** 获取ID。 */
     public Long getId() {
         return id;
     }
 
+    /** 设置ID。 */
     public void setId(Long id) {
         this.id = id;
     }
 
+    /** 获取门店。 */
     public Branch getBranch() {
         return branch;
     }
 
+    /** 设置门店。 */
     public void setBranch(Branch branch) {
         this.branch = branch;
     }
 
+    /** 获取商品。 */
     public Product getProduct() {
         return product;
     }
 
+    /** 设置商品。 */
     public void setProduct(Product product) {
         this.product = product;
     }
 
+    /** 获取库存。 */
     public int getInventory() {
         return inventory;
     }
 
+    /** 设置库存。 */
     public void setInventory(int inventory) {
         this.inventory = inventory;
     }
 
+    /** 获取每日库存。 */
     public int getDailyInventory() {
         return dailyInventory;
     }
 
+    /** 设置每日库存。 */
     public void setDailyInventory(int dailyInventory) {
         this.dailyInventory = dailyInventory;
     }
 
+    /** 获取可售状态。 */
     public BranchSellable getSellableStatus() {
         return sellableStatus;
     }
 
+    /** 设置可售状态。 */
     public void setSellableStatus(BranchSellable sellableStatus) {
         this.sellableStatus = sellableStatus;
     }
 
+    /** 获取创建时间。 */
     public Instant getCreatedAt() {
         return createdAt;
     }
 
+    /** 设置创建时间。 */
     public void setCreatedAt(Instant createdAt) {
         this.createdAt = createdAt;
     }
 
+    /** 获取更新时间。 */
     public Instant getUpdatedAt() {
         return updatedAt;
     }
 
+    /** 设置更新时间。 */
     public void setUpdatedAt(Instant updatedAt) {
         this.updatedAt = updatedAt;
     }

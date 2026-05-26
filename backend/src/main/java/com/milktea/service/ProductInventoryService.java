@@ -17,6 +17,7 @@ public class ProductInventoryService {
 
     private final BranchProductRepository branchProductRepository;
 
+    /** 创建 ProductInventoryService 实例。 */
     public ProductInventoryService(BranchProductRepository branchProductRepository) {
         this.branchProductRepository = branchProductRepository;
     }
@@ -40,6 +41,7 @@ public class ProductInventoryService {
         }
     }
 
+    /** 处理商品库存的 releaseForOrderLines 逻辑。 */
     @Transactional
     public void releaseForOrderLines(Long branchId, List<OrderItem> lines) {
         if (lines.isEmpty()) {
@@ -51,11 +53,13 @@ public class ProductInventoryService {
         }
     }
 
+    /** 处理商品库存的 alignInventoryToDailyQuotaNow 逻辑。 */
     @Transactional
     public void alignInventoryToDailyQuotaNow() {
         branchProductRepository.alignInventoryToDailyQuota(Instant.now());
     }
 
+    /** 处理商品库存的 sortByProductId 逻辑。 */
     private static List<OrderItem> sortByProductId(List<OrderItem> lines) {
         return lines.stream().sorted(Comparator.comparing(OrderItem::getProductId)).toList();
     }

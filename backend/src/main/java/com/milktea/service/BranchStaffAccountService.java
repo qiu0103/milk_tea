@@ -20,6 +20,7 @@ public class BranchStaffAccountService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
 
+    /** 创建 BranchStaffAccountService 实例。 */
     public BranchStaffAccountService(
             BranchRepository branchRepository,
             UserRepository userRepository,
@@ -30,6 +31,7 @@ public class BranchStaffAccountService {
         this.passwordEncoder = passwordEncoder;
     }
 
+    /** 新建账号。 */
     @Transactional
     public UserBriefDto createAccount(Long branchId, BranchAccountCreateRequest req) {
         Branch branch = branchRepository.findByIdAndDeletedFalse(branchId).orElseThrow(() -> ApiException.notFound("分店不存在"));
@@ -40,15 +42,18 @@ public class BranchStaffAccountService {
             throw ApiException.conflict("该网点已绑定账号");
         });
 
+        /** 处理门店员工账号的 User 逻辑。 */
         User u = new User();
         u.setUsername(req.username());
         u.setPasswordHash(passwordEncoder.encode(req.password()));
         u.setRole(Role.ADMIN_BRANCH);
         u.setBranch(branch);
         userRepository.save(u);
+        /** 处理门店员工账号的 UserBriefDto 逻辑。 */
         return new UserBriefDto(u.getId(), u.getUsername(), u.getRole().name(), branch.getId());
     }
 
+    /** 重置密码。 */
     @Transactional
     public void resetPassword(Long branchId, BranchAccountResetPasswordRequest req) {
         userRepository

@@ -25,12 +25,14 @@ const page = ref(0)
 const hasMore = ref(true)
 const size = 10
 
+/** 处理 tagClass 逻辑。 */
 function tagClass(displayStatus) {
   if (displayStatus === '待使用') return 'ok'
   if (displayStatus === '已使用') return 'used'
   return 'bad'
 }
 
+/** 获取分页。 */
 async function fetchPage(reset) {
   if (!uni.getStorageSync('mt_token')) {
     uni.reLaunch({ url: '/pages/login/login' })
@@ -57,6 +59,7 @@ async function fetchPage(reset) {
   }
 }
 
+/** 加载more。 */
 function loadMore() {
   if (!hasMore.value || loading.value) return
   page.value += 1

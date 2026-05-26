@@ -32,6 +32,7 @@ public class AdminReportController {
     private final ObjectProvider<BranchSalesRankRebuilder> rankRebuilder;
     private final ObjectProvider<BranchSalesRankReconcileJob> reconcileJob;
 
+    /** 创建 AdminReportController 实例。 */
     public AdminReportController(
             BranchSalesReportService branchSalesReportService,
             BranchSalesRankLiveService branchSalesRankLiveService,
@@ -44,6 +45,7 @@ public class AdminReportController {
         this.reconcileJob = reconcileJob;
     }
 
+    /** 处理管理端报表的 dailyBranchTop 逻辑。 */
     @GetMapping("/daily-branch-top")
     public DailyBranchTopResponse dailyBranchTop(
             @RequestParam(defaultValue = "DAY") ReportPeriod period,
@@ -66,6 +68,7 @@ public class AdminReportController {
         return branchSalesRankLiveService.getLiveTop(period, limit);
     }
 
+    /** 重建current排行。 */
     @PostMapping("/daily-branch-top/rebuild")
     public ResponseEntity<Void> rebuildCurrentRank() {
         BranchSalesRankRebuilder rebuilder = rankRebuilder.getIfAvailable();
@@ -76,6 +79,7 @@ public class AdminReportController {
         return ResponseEntity.noContent().build();
     }
 
+    /** 处理管理端报表的 reconcileCurrentRank 逻辑。 */
     @PostMapping("/daily-branch-top/reconcile")
     public ResponseEntity<Void> reconcileCurrentRank() {
         BranchSalesRankReconcileJob job = reconcileJob.getIfAvailable();

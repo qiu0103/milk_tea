@@ -19,10 +19,12 @@ public class AdminMyBranchOrderController {
 
     private final OrderService orderService;
 
+    /** 创建 AdminMyBranchOrderController 实例。 */
     public AdminMyBranchOrderController(OrderService orderService) {
         this.orderService = orderService;
     }
 
+    /** 查询管理端my门店订单列表。 */
     @GetMapping
     public PageResponse<OrderDetailDto> list(
             @AuthenticationPrincipal AuthUser user,
@@ -32,6 +34,7 @@ public class AdminMyBranchOrderController {
         return orderService.listOrdersForBranchAdmin(user, page, size);
     }
 
+    /** 处理管理端my门店订单的 get 逻辑。 */
     @GetMapping("/{id}")
     public OrderDetailDto get(@AuthenticationPrincipal AuthUser user, @PathVariable Long id) {
         return orderService.getOrder(user, id);

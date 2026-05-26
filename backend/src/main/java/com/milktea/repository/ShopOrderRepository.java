@@ -16,6 +16,7 @@ import java.util.Optional;
 
 public interface ShopOrderRepository extends JpaRepository<ShopOrder, Long> {
 
+    /** 查找用户ID状态已支付时间greaterthanequal已支付时间lessthan。 */
     List<ShopOrder> findByUserIdAndStatusAndPaidAtGreaterThanEqualAndPaidAtLessThan(
             Long userId,
             OrderStatus status,
@@ -23,16 +24,22 @@ public interface ShopOrderRepository extends JpaRepository<ShopOrder, Long> {
             Instant paidToExclusive
     );
 
+    /** 查找all状态创建时间before。 */
     List<ShopOrder> findAllByStatusAndCreatedAtBefore(OrderStatus status, Instant createdBefore);
 
+    /** 查找用户ID订单创建时间desc。 */
     Page<ShopOrder> findByUserIdOrderByCreatedAtDesc(Long userId, Pageable pageable);
 
+    /** 查找ID用户ID。 */
     Optional<ShopOrder> findByIdAndUserId(Long id, Long userId);
 
+    /** 查找订单编号。 */
     Optional<ShopOrder> findByOrderNo(String orderNo);
 
+    /** 查找all订单创建时间desc。 */
     Page<ShopOrder> findAllByOrderByCreatedAtDesc(Pageable pageable);
 
+    /** 查找all门店ID订单创建时间desc。 */
     Page<ShopOrder> findAllByBranch_IdOrderByCreatedAtDesc(Long branchId, Pageable pageable);
 
     /** 仅当仍为待支付时置为已支付，用于支付幂等与并发下最多成功一次。 */
@@ -44,6 +51,7 @@ public interface ShopOrderRepository extends JpaRepository<ShopOrder, Long> {
                 o.updatedAt = :updatedAt
             WHERE o.id = :id AND o.userId = :userId AND o.status = :pending
             """)
+    /** 标记已支付ifstill待处理。 */
     int markPaidIfStillPending(
             @Param("id") Long id,
             @Param("userId") Long userId,
@@ -63,6 +71,7 @@ public interface ShopOrderRepository extends JpaRepository<ShopOrder, Long> {
                 o.updatedAt = :updatedAt
             WHERE o.id = :id AND o.userId = :userId AND o.status = :paid
             """)
+    /** 标记用户取消之后支付ifstill已支付。 */
     int markUserCancelledAfterPayIfStillPaid(
             @Param("id") Long id,
             @Param("userId") Long userId,
@@ -82,9 +91,11 @@ public interface ShopOrderRepository extends JpaRepository<ShopOrder, Long> {
             WHERE o.status = 'PAID'
               AND o.paid_at >= :rangeStart AND o.paid_at < :rangeEnd
             GROUP BY b.id, b.name
+            /** 处理 COUNT 逻辑。 */
             ORDER BY COUNT(o.id) DESC, b.id ASC
             LIMIT :limit
             """, nativeQuery = true)
+    /** 查找门店销量topinrange。 */
     List<Object[]> findBranchSalesTopInRange(
             @Param("rangeStart") Instant rangeStart,
             @Param("rangeEnd") Instant rangeEnd,
@@ -100,8 +111,10 @@ public interface ShopOrderRepository extends JpaRepository<ShopOrder, Long> {
             WHERE o.status = 'PAID'
               AND o.paid_at >= :rangeStart AND o.paid_at < :rangeEnd
             GROUP BY b.id
+            /** 处理 COUNT 逻辑。 */
             ORDER BY COUNT(o.id) DESC, b.id ASC
             """, nativeQuery = true)
+    /** 查找门店销量aggregatesinrange。 */
     List<Object[]> findBranchSalesAggregatesInRange(
             @Param("rangeStart") Instant rangeStart,
             @Param("rangeEnd") Instant rangeEnd

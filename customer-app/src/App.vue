@@ -1,7 +1,10 @@
 <script>
 export default {
+  /** 处理launch。 */
   onLaunch() {},
+  /** 处理show。 */
   onShow() {},
+  /** 处理hide。 */
   onHide() {}
 }
 </script>

@@ -18,6 +18,7 @@ public class AdminUploadController {
 
     private final FileStorageService fileStorageService;
 
+    /** 创建 AdminUploadController 实例。 */
     public AdminUploadController(FileStorageService fileStorageService) {
         this.fileStorageService = fileStorageService;
     }
@@ -27,6 +28,7 @@ public class AdminUploadController {
      */
     @PostMapping("/images")
     public ImageUploadResponse uploadImages(@RequestParam("files") List<MultipartFile> files) {
+        /** 处理管理端上传的 ImageUploadResponse 逻辑。 */
         return new ImageUploadResponse(fileStorageService.storeProductImages(files));
     }
 }

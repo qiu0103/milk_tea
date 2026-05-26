@@ -17,10 +17,12 @@ public class BranchSalesReportService {
 
     private final ShopOrderRepository shopOrderRepository;
 
+    /** 创建 BranchSalesReportService 实例。 */
     public BranchSalesReportService(ShopOrderRepository shopOrderRepository) {
         this.shopOrderRepository = shopOrderRepository;
     }
 
+    /** 获取门店top。 */
     public DailyBranchTopResponse getBranchTop(ReportPeriod period, LocalDate date, int limit) {
         ReportPeriod effectivePeriod = period != null ? period : ReportPeriod.DAY;
         LocalDate queryDate = date != null ? date : LocalDate.now(ReportPeriodBounds.SHANGHAI);
@@ -47,6 +49,7 @@ public class BranchSalesReportService {
                     toBigDecimal(r[3])
             ));
         }
+        /** 处理门店销量报表的 DailyBranchTopResponse 逻辑。 */
         return new DailyBranchTopResponse(
                 effectivePeriod,
                 queryDate,
@@ -56,6 +59,7 @@ public class BranchSalesReportService {
         );
     }
 
+    /** 转换为bigdecimal。 */
     private static BigDecimal toBigDecimal(Object value) {
         if (value == null) {
             return BigDecimal.ZERO;
@@ -66,6 +70,7 @@ public class BranchSalesReportService {
         if (value instanceof Number n) {
             return BigDecimal.valueOf(n.doubleValue());
         }
+        /** 处理门店销量报表的 BigDecimal 逻辑。 */
         return new BigDecimal(value.toString());
     }
 }

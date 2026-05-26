@@ -53,6 +53,7 @@ public class PointsMallService {
     private final UserRepository userRepository;
     private final UserPointService userPointService;
 
+    /** 创建 PointsMallService 实例。 */
     public PointsMallService(
             CouponRepository couponRepository,
             UserCouponRepository userCouponRepository,
@@ -69,6 +70,7 @@ public class PointsMallService {
         this.userPointService = userPointService;
     }
 
+    /** 查询exchangeablecoupons列表。 */
     public List<ExchangeableCouponDto> listExchangeableCoupons(AuthUser user) {
         ensureCustomer(user);
         LocalDate today = LocalDate.now(BUSINESS_ZONE);
@@ -79,22 +81,27 @@ public class PointsMallService {
                 .toList();
     }
 
+    /** 查询my积分logs列表。 */
     public PageResponse<PointLogEntryDto> listMyPointLogs(AuthUser user, int page, int size) {
         ensureCustomer(user);
         PageRequest pr = PageRequest.of(normalizePage(page), clampSize(size), Sort.by(Sort.Direction.DESC, "createdAt"));
         User u = userRepository.findById(user.id()).orElseThrow(() -> ApiException.notFound("用户不存在"));
         var result = userPointLogRepository.findByUserOrderByCreatedAtDesc(u, pr);
+        /** 映射积分日志分页。 */
         return mapPointLogPage(result);
     }
 
+    /** 查询myexchanges列表。 */
     public PageResponse<UserExchangeEntryDto> listMyExchanges(AuthUser user, int page, int size) {
         ensureCustomer(user);
         PageRequest pr = PageRequest.of(normalizePage(page), clampSize(size), Sort.by(Sort.Direction.DESC, "createdAt"));
         User u = userRepository.findById(user.id()).orElseThrow(() -> ApiException.notFound("用户不存在"));
         Page<PointsExchange> result = pointsExchangeRepository.findByUserOrderByCreatedAtDesc(u, pr);
+        /** 映射兑换分页。 */
         return mapExchangePage(result);
     }
 
+    /** 查询mycoupons列表。 */
     public PageResponse<MyCouponDto> listMyCoupons(AuthUser user, int page, int size) {
         ensureCustomer(user);
         userRepository.findById(user.id()).orElseThrow(() -> ApiException.notFound("用户不存在"));
@@ -114,6 +121,7 @@ public class PointsMallService {
         );
     }
 
+    /** 兑换优惠券。 */
     @Transactional
     public RedeemCouponResponse redeemCoupon(AuthUser user, long couponId) {
         ensureCustomer(user);
@@ -132,6 +140,7 @@ public class PointsMallService {
 
         User owner = userRepository.findById(user.id()).orElseThrow(() -> ApiException.notFound("用户不存在"));
         Instant now = Instant.now();
+        /** 生成unique兑换编号。 */
         String exchangeNo = generateUniqueExchangeNo();
 
         userPointService.adjustPointsAndLog(
@@ -142,6 +151,7 @@ public class PointsMallService {
                 "兑换优惠券：" + coupon.getTitle()
         );
 
+        /** 处理积分商城的 UserCoupon 逻辑。 */
         UserCoupon uc = new UserCoupon();
         uc.setUser(owner);
         uc.setCoupon(coupon);
@@ -151,6 +161,7 @@ public class PointsMallService {
         uc.setObtainedAt(now);
         userCouponRepository.save(uc);
 
+        /** 处理积分商城的 PointsExchange 逻辑。 */
         PointsExchange ex = new PointsExchange();
         ex.setUser(owner);
         ex.setTargetType(ExchangeTargetType.COUPON);
@@ -162,16 +173,20 @@ public class PointsMallService {
         pointsExchangeRepository.save(ex);
 
         int remaining = userPointService.getTotalPointsOrMigrate(user.id());
+        /** 兑换优惠券响应。 */
         return new RedeemCouponResponse(exchangeNo, remaining);
     }
 
+    /** 转换为my优惠券DTO。 */
     private MyCouponDto toMyCouponDto(UserCoupon uc, LocalDate today) {
         Coupon c = uc.getCoupon();
         String title = c != null ? c.getTitle() : "优惠券";
         BigDecimal amount = uc.getDeductAmountSnapshot();
         String validUntil = uc.getValidUntilSnapshot().toString();
+        /** 解析优惠券display状态。 */
         String display = resolveCouponDisplayStatus(uc, today);
         String obtainedAt = uc.getObtainedAt().toString();
+        /** 处理积分商城的 MyCouponDto 逻辑。 */
         return new MyCouponDto(
                 uc.getId(),
                 title,
@@ -183,6 +198,7 @@ public class PointsMallService {
         );
     }
 
+    /** 解析优惠券display状态。 */
     private static String resolveCouponDisplayStatus(UserCoupon uc, LocalDate today) {
         if (uc.getStatus() == UserCouponStatus.USED) {
             return "已使用";
@@ -196,7 +212,9 @@ public class PointsMallService {
         return "待使用";
     }
 
+    /** 转换为exchangeableDTO。 */
     private ExchangeableCouponDto toExchangeableDto(Coupon c) {
+        /** 处理积分商城的 ExchangeableCouponDto 逻辑。 */
         return new ExchangeableCouponDto(
                 c.getId(),
                 c.getTitle(),
@@ -207,6 +225,7 @@ public class PointsMallService {
         );
     }
 
+    /** 映射积分日志分页。 */
     private PageResponse<PointLogEntryDto> mapPointLogPage(Page<com.milktea.domain.UserPointLog> page) {
         List<PointLogEntryDto> content = page.getContent().stream()
                 .map(l -> new PointLogEntryDto(
@@ -228,10 +247,13 @@ public class PointsMallService {
         );
     }
 
+    /** 映射兑换分页。 */
     private PageResponse<UserExchangeEntryDto> mapExchangePage(Page<PointsExchange> page) {
         List<UserExchangeEntryDto> content = page.getContent().stream()
                 .map(ex -> {
+                    /** 解析兑换目标名称。 */
                     String name = resolveExchangeTargetName(ex);
+                    /** 处理积分商城的 UserExchangeEntryDto 逻辑。 */
                     return new UserExchangeEntryDto(
                             ex.getTargetType().name(),
                             name,
@@ -251,6 +273,7 @@ public class PointsMallService {
         );
     }
 
+    /** 解析兑换目标名称。 */
     private String resolveExchangeTargetName(PointsExchange ex) {
         if (ex.getTargetType() == ExchangeTargetType.COUPON) {
             return couponRepository.findById(ex.getTargetId()).map(Coupon::getTitle).orElse("(优惠券已删除)");
@@ -258,6 +281,7 @@ public class PointsMallService {
         return "奶茶兑换（预留）";
     }
 
+    /** 生成unique兑换编号。 */
     private String generateUniqueExchangeNo() {
         for (int i = 0; i < 8; i++) {
             String day = EXCHANGE_NO_DAY.format(Instant.now());
@@ -267,19 +291,23 @@ public class PointsMallService {
                 return no;
             }
         }
+        /** 处理积分商城的 IllegalStateException 逻辑。 */
         throw new IllegalStateException("生成兑换单号失败");
     }
 
+    /** 确保顾客。 */
     private static void ensureCustomer(AuthUser user) {
         if (user.role() != Role.CUSTOMER) {
             throw ApiException.forbidden("仅顾客可使用积分商城");
         }
     }
 
+    /** 规范化分页。 */
     private static int normalizePage(int page) {
         return Math.max(0, page);
     }
 
+    /** 处理积分商城的 clampSize 逻辑。 */
     private static int clampSize(int size) {
         if (size <= 0) {
             return DEFAULT_PAGE_SIZE;

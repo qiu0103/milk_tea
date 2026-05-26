@@ -12,10 +12,12 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     private final UploadProperties uploadProperties;
 
+    /** 创建 WebMvcConfig 实例。 */
     public WebMvcConfig(UploadProperties uploadProperties) {
         this.uploadProperties = uploadProperties;
     }
 
+    /** 添加resourcehandlers。 */
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
         Path dir = Paths.get(uploadProperties.getDir()).toAbsolutePath().normalize();

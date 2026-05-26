@@ -11,6 +11,7 @@ public class BranchGateService {
 
     private final BranchRepository branchRepository;
 
+    /** 创建 BranchGateService 实例。 */
     public BranchGateService(BranchRepository branchRepository) {
         this.branchRepository = branchRepository;
     }

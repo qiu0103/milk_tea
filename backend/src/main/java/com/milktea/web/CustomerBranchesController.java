@@ -16,6 +16,7 @@ public class CustomerBranchesController {
 
     private final BranchManagementService branchManagementService;
 
+    /** 创建 CustomerBranchesController 实例。 */
     public CustomerBranchesController(BranchManagementService branchManagementService) {
         this.branchManagementService = branchManagementService;
     }

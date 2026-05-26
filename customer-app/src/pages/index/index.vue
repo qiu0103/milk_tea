@@ -66,22 +66,26 @@ const sloganText = computed(() =>
   branchName.value ? '今天喝点什么？' : '选一家门店，开始点单'
 )
 
+/** 处理 lowStockThresholdOf 逻辑。 */
 function lowStockThresholdOf(p) {
   const t = p && p.lowStockThreshold
   if (t === null || t === undefined || Number.isNaN(Number(t))) return 5
   return Number(t)
 }
 
+/** 判断是否soldout。 */
 function isSoldOut(p) {
   return Number(p?.inventory ?? 0) === 0
 }
 
+/** 判断是否low库存。 */
 function isLowStock(p) {
   const inv = Number(p?.inventory ?? 0)
   const thresh = lowStockThresholdOf(p)
   return inv > 0 && inv < thresh
 }
 
+/** 刷新购物车。 */
 async function refreshCart() {
   try {
     cartLines.value = await fetchCart()
@@ -110,6 +114,7 @@ onReachBottom(() => {
   if (!last.value && !loading.value) load(false)
 })
 
+/** 加载相关数据。 */
 async function load(reset) {
   loading.value = true
   try {
@@ -132,18 +137,22 @@ async function load(reset) {
   }
 }
 
+/** 处理 goPickBranch 逻辑。 */
 function goPickBranch() {
   uni.navigateTo({ url: '/pages/branch-pick/branch-pick' })
 }
 
+/** 处理 goDetail 逻辑。 */
 function goDetail(id) {
   uni.navigateTo({ url: '/pages/product-detail/product-detail?id=' + id })
 }
 
+/** 处理 goCart 逻辑。 */
 function goCart() {
   uni.navigateTo({ url: '/pages/cart/cart' })
 }
 
+/** 处理 goCheckout 逻辑。 */
 function goCheckout() {
   if (!cartLines.value.length) return
   uni.navigateTo({ url: '/pages/checkout/checkout' })

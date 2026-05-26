@@ -17,6 +17,7 @@ import { request } from '../../utils/request'
 const username = ref('')
 const password = ref('')
 
+/** 处理reg。 */
 async function onReg() {
   try {
     await request({

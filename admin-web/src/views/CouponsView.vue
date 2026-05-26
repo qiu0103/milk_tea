@@ -104,6 +104,7 @@ const form = ref({
   status: 'OFF_SHELF'
 })
 
+/** 重置表单。 */
 function resetForm() {
   editing.value = false
   editId.value = null
@@ -117,6 +118,7 @@ function resetForm() {
   }
 }
 
+/** 处理 listedAtToIso 逻辑。 */
 function listedAtToIso(s) {
   if (!s) return new Date().toISOString()
   const d = new Date(s.length === 19 ? s : s.replace(' ', 'T'))
@@ -124,6 +126,7 @@ function listedAtToIso(s) {
   return d.toISOString()
 }
 
+/** 加载相关数据。 */
 async function load() {
   loading.value = true
   try {
@@ -138,6 +141,7 @@ async function load() {
   }
 }
 
+/** 打开新建弹窗。 */
 function openCreate() {
   resetForm()
   const now = new Date()
@@ -146,6 +150,7 @@ function openCreate() {
   dialog.value = true
 }
 
+/** 打开编辑弹窗。 */
 function openEdit(row) {
   editing.value = true
   editId.value = row.id
@@ -160,6 +165,7 @@ function openEdit(row) {
   dialog.value = true
 }
 
+/** 保存相关数据。 */
 async function save() {
   if (!form.value.title.trim()) {
     ElMessage.warning('请填写名称')
@@ -195,6 +201,7 @@ async function save() {
   }
 }
 
+/** 处理 patchStatus 逻辑。 */
 async function patchStatus(row, status) {
   try {
     await api.patch(`/admin/coupons/${row.id}/status`, { status })

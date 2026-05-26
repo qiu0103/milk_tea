@@ -29,34 +29,42 @@ public class ProductOptionValue {
     @Column(name = "sort_order", nullable = false)
     private int sortOrder;
 
+    /** 获取ID。 */
     public Long getId() {
         return id;
     }
 
+    /** 设置ID。 */
     public void setId(Long id) {
         this.id = id;
     }
 
+    /** 获取规格栏。 */
     public ProductOptionGroup getGroup() {
         return group;
     }
 
+    /** 设置规格栏。 */
     public void setGroup(ProductOptionGroup group) {
         this.group = group;
     }
 
+    /** 获取label。 */
     public String getLabel() {
         return label;
     }
 
+    /** 设置label。 */
     public void setLabel(String label) {
         this.label = label;
     }
 
+    /** 获取sort订单。 */
     public int getSortOrder() {
         return sortOrder;
     }
 
+    /** 设置sort订单。 */
     public void setSortOrder(int sortOrder) {
         this.sortOrder = sortOrder;
     }

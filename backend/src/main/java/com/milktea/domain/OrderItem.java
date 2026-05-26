@@ -43,66 +43,82 @@ public class OrderItem {
     @Column(name = "options_snapshot", columnDefinition = "TEXT")
     private String optionsSnapshot;
 
+    /** 获取ID。 */
     public Long getId() {
         return id;
     }
 
+    /** 设置ID。 */
     public void setId(Long id) {
         this.id = id;
     }
 
+    /** 获取订单。 */
     public ShopOrder getOrder() {
         return order;
     }
 
+    /** 设置订单。 */
     public void setOrder(ShopOrder order) {
         this.order = order;
     }
 
+    /** 获取商品ID。 */
     public Long getProductId() {
         return productId;
     }
 
+    /** 设置商品ID。 */
     public void setProductId(Long productId) {
         this.productId = productId;
     }
 
+    /** 获取商品名称快照。 */
     public String getProductNameSnapshot() {
         return productNameSnapshot;
     }
 
+    /** 设置商品名称快照。 */
     public void setProductNameSnapshot(String productNameSnapshot) {
         this.productNameSnapshot = productNameSnapshot;
     }
 
+    /** 获取unit价格快照。 */
     public BigDecimal getUnitPriceSnapshot() {
         return unitPriceSnapshot;
     }
 
+    /** 设置unit价格快照。 */
     public void setUnitPriceSnapshot(BigDecimal unitPriceSnapshot) {
         this.unitPriceSnapshot = unitPriceSnapshot;
     }
 
+    /** 获取quantity。 */
     public int getQuantity() {
         return quantity;
     }
 
+    /** 设置quantity。 */
     public void setQuantity(int quantity) {
         this.quantity = quantity;
     }
 
+    /** 获取明细总额。 */
     public BigDecimal getLineTotal() {
         return lineTotal;
     }
 
+    /** 设置明细总额。 */
     public void setLineTotal(BigDecimal lineTotal) {
         this.lineTotal = lineTotal;
     }
 
+    /** 获取options快照。 */
     public String getOptionsSnapshot() {
         return optionsSnapshot;
     }
 
+    /** 设置options快照。 */
     public void setOptionsSnapshot(String optionsSnapshot) {
         this.optionsSnapshot = optionsSnapshot;
     }

@@ -16,14 +16,19 @@ import java.util.Optional;
 
 public interface ProductRepository extends JpaRepository<Product, Long> {
 
+    /** 查找IDin删除状态false上下架状态。 */
     List<Product> findByIdInAndDeletedFalseAndShelfStatus(Collection<Long> ids, ProductShelfStatus status);
 
+    /** 查找删除状态false上下架状态。 */
     Page<Product> findByDeletedFalseAndShelfStatus(ProductShelfStatus status, Pageable pageable);
 
+    /** 查找ID删除状态false上下架状态。 */
     Optional<Product> findByIdAndDeletedFalseAndShelfStatus(Long id, ProductShelfStatus status);
 
+    /** 查找删除状态false。 */
     Page<Product> findByDeletedFalse(Pageable pageable);
 
+    /** 查找ID删除状态false。 */
     Optional<Product> findByIdAndDeletedFalse(Long id);
 
     @Modifying(clearAutomatically = true)
@@ -34,6 +39,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             AND p.shelfStatus = :onShelf
             """
     )
+    /** 处理 decrementInventoryIfAvailable 逻辑。 */
     int decrementInventoryIfAvailable(
             @Param("id") Long id,
             @Param("qty") int qty,
@@ -48,8 +54,10 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             WHERE p.id = :id AND p.deleted = false
             """
     )
+    /** 处理 incrementInventory 逻辑。 */
     int incrementInventory(@Param("id") Long id, @Param("qty") int qty, @Param("now") Instant now);
 
+    /** 处理 alignInventoryToDailyQuota 逻辑。 */
     @Modifying(clearAutomatically = true)
     @Query("UPDATE Product p SET p.inventory = p.dailyInventory, p.updatedAt = :now WHERE p.deleted = false")
     int alignInventoryToDailyQuota(@Param("now") Instant now);

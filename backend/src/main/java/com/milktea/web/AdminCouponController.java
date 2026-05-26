@@ -26,10 +26,12 @@ public class AdminCouponController {
 
     private final CouponAdminService couponAdminService;
 
+    /** 创建 AdminCouponController 实例。 */
     public AdminCouponController(CouponAdminService couponAdminService) {
         this.couponAdminService = couponAdminService;
     }
 
+    /** 查询管理端优惠券列表。 */
     @GetMapping
     public PageResponse<AdminCouponDto> list(
             @RequestParam(defaultValue = "0") int page,
@@ -38,17 +40,20 @@ public class AdminCouponController {
         return couponAdminService.list(page, size);
     }
 
+    /** 新建管理端优惠券。 */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public AdminCouponDto create(@Valid @RequestBody AdminCouponUpsertRequest req) {
         return couponAdminService.create(req);
     }
 
+    /** 更新管理端优惠券。 */
     @PutMapping("/{id}")
     public AdminCouponDto update(@PathVariable long id, @Valid @RequestBody AdminCouponUpsertRequest req) {
         return couponAdminService.update(id, req);
     }
 
+    /** 处理管理端优惠券的 patchStatus 逻辑。 */
     @PatchMapping("/{id}/status")
     public AdminCouponDto patchStatus(@PathVariable long id, @Valid @RequestBody AdminCouponStatusPatchRequest body) {
         return couponAdminService.patchStatus(id, body.status());

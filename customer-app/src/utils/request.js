@@ -26,6 +26,7 @@ export function request({ url, method = 'GET', data, auth = true }) {
   })
 }
 
+/** 清理认证。 */
 export function clearAuth() {
   uni.removeStorageSync('mt_token')
   uni.removeStorageSync('mt_user')

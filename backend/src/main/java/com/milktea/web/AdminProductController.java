@@ -25,10 +25,12 @@ public class AdminProductController {
 
     private final ProductService productService;
 
+    /** 创建 AdminProductController 实例。 */
     public AdminProductController(ProductService productService) {
         this.productService = productService;
     }
 
+    /** 查询管理端商品列表。 */
     @GetMapping
     public PageResponse<ProductDetailDto> list(
             @RequestParam(defaultValue = "0") int page,
@@ -37,17 +39,20 @@ public class AdminProductController {
         return productService.listForAdmin(page, size);
     }
 
+    /** 新建管理端商品。 */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public ProductDetailDto create(@Valid @RequestBody AdminProductRequest req) {
         return productService.createAdmin(req);
     }
 
+    /** 更新管理端商品。 */
     @PutMapping("/{id}")
     public ProductDetailDto update(@PathVariable Long id, @Valid @RequestBody AdminProductRequest req) {
         return productService.updateAdmin(id, req);
     }
 
+    /** 软删除管理端商品。 */
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void softDelete(@PathVariable Long id) {

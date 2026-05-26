@@ -22,10 +22,12 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
 
+    /** 创建 JwtAuthFilter 实例。 */
     public JwtAuthFilter(JwtService jwtService) {
         this.jwtService = jwtService;
     }
 
+    /** 处理JWT认证过滤器的 doFilterInternal 逻辑。 */
     @Override
     protected void doFilterInternal(
             @NonNull HttpServletRequest request,
@@ -42,6 +44,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             var claims = jwtService.parse(token);
             Long userId = Long.parseLong(claims.getSubject());
             String username = claims.get("username", String.class);
+            /** 规范化角色claim。 */
             String roleStr = normalizeRoleClaim(claims.get("role", String.class));
             Role role = Role.valueOf(roleStr);
             Long branchId = null;
@@ -49,7 +52,9 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             if (rawBranch instanceof Number n) {
                 branchId = n.longValue();
             }
+            /** 处理JWT认证过滤器的 UsernamePasswordAuthenticationToken 逻辑。 */
             var auth = new UsernamePasswordAuthenticationToken(
+                    /** 处理JWT认证过滤器的 AuthUser 逻辑。 */
                     new AuthUser(userId, username, role, branchId),
                     null,
                     List.of(new SimpleGrantedAuthority("ROLE_" + role.name()))

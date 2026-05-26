@@ -45,62 +45,77 @@ public class PointsExchange {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
+    /** 获取ID。 */
     public Long getId() {
         return id;
     }
 
+    /** 获取用户。 */
     public User getUser() {
         return user;
     }
 
+    /** 设置用户。 */
     public void setUser(User user) {
         this.user = user;
     }
 
+    /** 获取目标type。 */
     public ExchangeTargetType getTargetType() {
         return targetType;
     }
 
+    /** 设置目标type。 */
     public void setTargetType(ExchangeTargetType targetType) {
         this.targetType = targetType;
     }
 
+    /** 获取目标ID。 */
     public Long getTargetId() {
         return targetId;
     }
 
+    /** 设置目标ID。 */
     public void setTargetId(Long targetId) {
         this.targetId = targetId;
     }
 
+    /** 获取积分spent。 */
     public int getPointsSpent() {
         return pointsSpent;
     }
 
+    /** 设置积分spent。 */
     public void setPointsSpent(int pointsSpent) {
         this.pointsSpent = pointsSpent;
     }
 
+    /** 获取兑换编号。 */
     public String getExchangeNo() {
         return exchangeNo;
     }
 
+    /** 设置兑换编号。 */
     public void setExchangeNo(String exchangeNo) {
         this.exchangeNo = exchangeNo;
     }
 
+    /** 获取用户优惠券ID。 */
     public Long getUserCouponId() {
         return userCouponId;
     }
 
+    /** 设置用户优惠券ID。 */
     public void setUserCouponId(Long userCouponId) {
         this.userCouponId = userCouponId;
     }
 
+    /** 获取创建时间。 */
     public Instant getCreatedAt() {
         return createdAt;
     }
 
+    /** 设置创建时间。 */
     public void setCreatedAt(Instant createdAt) {
         this.createdAt = createdAt;
     }

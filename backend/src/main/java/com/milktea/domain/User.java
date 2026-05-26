@@ -45,58 +45,72 @@ public class User {
     @Column(nullable = false)
     private int points = 0;
 
+    /** 获取ID。 */
     public Long getId() {
         return id;
     }
 
+    /** 设置ID。 */
     public void setId(Long id) {
         this.id = id;
     }
 
+    /** 获取username。 */
     public String getUsername() {
         return username;
     }
 
+    /** 设置username。 */
     public void setUsername(String username) {
         this.username = username;
     }
 
+    /** 获取密码hash。 */
     public String getPasswordHash() {
         return passwordHash;
     }
 
+    /** 设置密码hash。 */
     public void setPasswordHash(String passwordHash) {
         this.passwordHash = passwordHash;
     }
 
+    /** 获取角色。 */
     public Role getRole() {
         return role;
     }
 
+    /** 设置角色。 */
     public void setRole(Role role) {
         this.role = role;
     }
 
+    /** 获取门店。 */
     public Branch getBranch() {
         return branch;
     }
 
+    /** 设置门店。 */
     public void setBranch(Branch branch) {
         this.branch = branch;
     }
 
+    /** 获取创建时间。 */
     public Instant getCreatedAt() {
         return createdAt;
     }
 
+    /** 设置创建时间。 */
     public void setCreatedAt(Instant createdAt) {
         this.createdAt = createdAt;
     }
 
+    /** 获取积分。 */
     public int getPoints() {
         return points;
     }
 
+    /** 设置积分。 */
     public void setPoints(int points) {
         this.points = points;
     }

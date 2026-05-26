@@ -17,6 +17,7 @@ public class BranchSalesRankWarmupRunner implements ApplicationRunner {
     private final BranchSalesRankProperties properties;
     private final BranchSalesRankRebuilder rebuilder;
 
+    /** 创建 BranchSalesRankWarmupRunner 实例。 */
     public BranchSalesRankWarmupRunner(
             BranchSalesRankProperties properties,
             BranchSalesRankRebuilder rebuilder
@@ -25,6 +26,7 @@ public class BranchSalesRankWarmupRunner implements ApplicationRunner {
         this.rebuilder = rebuilder;
     }
 
+    /** 执行门店销量排行预热runner。 */
     @Override
     public void run(ApplicationArguments args) {
         if (!properties.isWarmUpOnStart()) {

@@ -5,9 +5,11 @@ package com.milktea.service;
  */
 public interface OrderImportProgressCallback {
 
+    /** 处理totalsknown。 */
     default void onTotalsKnown(int totalOrderGroups) {
     }
 
+    /** 处理进度。 */
     default void onProgress(int processedOrderGroups, int totalOrderGroups) {
     }
 }

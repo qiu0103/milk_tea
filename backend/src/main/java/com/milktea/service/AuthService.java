@@ -23,6 +23,7 @@ public class AuthService {
     private final JwtService jwtService;
     private final UserPointService userPointService;
 
+    /** 创建 AuthService 实例。 */
     public AuthService(
             UserRepository userRepository,
             PasswordEncoder passwordEncoder,
@@ -35,20 +36,24 @@ public class AuthService {
         this.userPointService = userPointService;
     }
 
+    /** 注册认证。 */
     @Transactional
     public UserBriefDto register(RegisterRequest req) {
         if (userRepository.existsByUsername(req.username())) {
             throw ApiException.conflict("用户名已存在");
         }
+        /** 处理认证的 User 逻辑。 */
         User u = new User();
         u.setUsername(req.username());
         u.setPasswordHash(passwordEncoder.encode(req.password()));
         u.setRole(Role.CUSTOMER);
         userRepository.save(u);
         userPointService.initializeForNewUser(u.getId());
+        /** 处理认证的 UserBriefDto 逻辑。 */
         return new UserBriefDto(u.getId(), u.getUsername(), u.getRole().name(), null);
     }
 
+    /** 处理认证的 login 逻辑。 */
     public LoginResponse login(LoginRequest req) {
         User u = userRepository.findFetchedForLogin(req.username())
                 .orElseThrow(() -> ApiException.badRequest("用户名或密码错误"));
@@ -63,15 +68,19 @@ public class AuthService {
         String token =
                 jwtService.createToken(u.getId(), u.getUsername(), u.getRole().name(), branchId);
         UserBriefDto brief =
+                /** 处理认证的 UserBriefDto 逻辑。 */
                 new UserBriefDto(u.getId(), u.getUsername(), u.getRole().name(), branchId);
+        /** 处理认证的 LoginResponse 逻辑。 */
         return new LoginResponse(token, brief);
     }
 
+    /** 获取顾客me。 */
     @Transactional
     public CustomerMeDto getCustomerMe(AuthUser auth) {
         User u = userRepository.findById(auth.id())
                 .orElseThrow(() -> ApiException.notFound("用户不存在"));
         int pts = userPointService.getTotalPointsOrMigrate(u.getId());
+        /** 处理认证的 CustomerMeDto 逻辑。 */
         return new CustomerMeDto(u.getUsername(), u.getRole().name(), pts);
     }
 }

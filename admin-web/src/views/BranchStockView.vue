@@ -66,6 +66,7 @@ const saving = ref(false)
 let editPid = null
 const form = ref({ inventory: 0, dailyInventory: 0, sellableStatus: 'ONLINE' })
 
+/** 加载相关数据。 */
 async function load() {
   loading.value = true
   try {
@@ -81,6 +82,7 @@ async function load() {
   }
 }
 
+/** 打开编辑弹窗。 */
 function openEdit(row) {
   editPid = row.productId
   form.value = {
@@ -91,6 +93,7 @@ function openEdit(row) {
   dialog.value = true
 }
 
+/** 保存相关数据。 */
 async function save() {
   saving.value = true
   try {

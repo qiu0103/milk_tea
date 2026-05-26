@@ -41,15 +41,18 @@ import { ref, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import api from '../api/client'
 
+/** 处理 todayShanghai 逻辑。 */
 function todayShanghai() {
   return new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' })
 }
 
+/** 解析date。 */
 function parseDate(str) {
   const [y, m, d] = str.split('-').map(Number)
   return new Date(y, m - 1, d)
 }
 
+/** 格式化date。 */
 function formatDate(date) {
   const y = date.getFullYear()
   const m = String(date.getMonth() + 1).padStart(2, '0')
@@ -57,6 +60,7 @@ function formatDate(date) {
   return `${y}-${m}-${d}`
 }
 
+/** 处理 mondayOf 逻辑。 */
 function mondayOf(dateStr) {
   const date = parseDate(dateStr)
   const day = date.getDay()
@@ -65,11 +69,13 @@ function mondayOf(dateStr) {
   return formatDate(date)
 }
 
+/** 处理 firstDayOfMonth 逻辑。 */
 function firstDayOfMonth(dateStr) {
   const date = parseDate(dateStr)
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-01`
 }
 
+/** 禁用future。 */
 function disableFuture(date) {
   const todayStr = todayShanghai()
   const today = parseDate(todayStr)
@@ -86,11 +92,13 @@ function disableFuture(date) {
   return monthStart.getTime() > currentMonthStart.getTime()
 }
 
+/** 格式化amount。 */
 function formatAmount(val) {
   const n = Number(val)
   return Number.isFinite(n) ? n.toFixed(2) : '0.00'
 }
 
+/** 处理 defaultSelectedValue 逻辑。 */
 function defaultSelectedValue() {
   const today = todayShanghai()
   if (period.value === 'WEEK') return mondayOf(today)
@@ -116,12 +124,14 @@ const emptyDescription = computed(() => {
   return '该日暂无成交订单'
 })
 
+/** 处理周期变更。 */
 function onPeriodChange() {
   selectedValue.value = defaultSelectedValue()
   periodLabel.value = ''
   load()
 }
 
+/** 加载相关数据。 */
 async function load() {
   if (!selectedValue.value) return
   loading.value = true

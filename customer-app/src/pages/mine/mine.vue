@@ -68,6 +68,7 @@ const yearMonthLabel = computed(() => {
   return `${viewYear.value}年${viewMonth.value}月`
 })
 
+/** 处理 ymToInt 逻辑。 */
 function ymToInt(y, m) {
   return y * 12 + m
 }
@@ -106,6 +107,7 @@ const cells = computed(() => {
   return out
 })
 
+/** 确保视图月份。 */
 function ensureViewMonth() {
   if (!viewYear.value) {
     const d = new Date()
@@ -114,6 +116,7 @@ function ensureViewMonth() {
   }
 }
 
+/** 加载my积分。 */
 async function loadMyPoints() {
   try {
     const data = await request({ url: '/customer/me' })
@@ -127,6 +130,7 @@ async function loadMyPoints() {
   }
 }
 
+/** 加载日历。 */
 async function loadCalendar() {
   ensureViewMonth()
   try {
@@ -139,6 +143,7 @@ async function loadCalendar() {
   }
 }
 
+/** 处理 prevMonth 逻辑。 */
 function prevMonth() {
   if (!canPrev.value) return
   if (viewMonth.value <= 1) {
@@ -150,6 +155,7 @@ function prevMonth() {
   loadCalendar()
 }
 
+/** 生成下一个月份。 */
 function nextMonth() {
   if (!canNext.value) return
   if (viewMonth.value >= 12) {
@@ -161,18 +167,22 @@ function nextMonth() {
   loadCalendar()
 }
 
+/** 处理 goOrders 逻辑。 */
 function goOrders() {
   uni.navigateTo({ url: '/pages/orders/orders' })
 }
 
+/** 处理 goPointsMall 逻辑。 */
 function goPointsMall() {
   uni.navigateTo({ url: '/pages/points-mall/points-mall' })
 }
 
+/** 处理 goMyCoupons 逻辑。 */
 function goMyCoupons() {
   uni.navigateTo({ url: '/pages/my-coupons/my-coupons' })
 }
 
+/** 处理 logout 逻辑。 */
 function logout() {
   clearAuth()
   uni.reLaunch({ url: '/pages/login/login' })

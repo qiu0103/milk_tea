@@ -30,12 +30,14 @@ const coupons = ref([])
 const loading = ref(false)
 const totalPoints = ref(0)
 
+/** 处理 fmtMoney 逻辑。 */
 function fmtMoney(v) {
   const n = Number(v)
   if (Number.isNaN(n)) return v
   return n.toFixed(2)
 }
 
+/** 加载balance。 */
 async function loadBalance() {
   try {
     const data = await request({ url: '/customer/me' })
@@ -45,6 +47,7 @@ async function loadBalance() {
   }
 }
 
+/** 加载coupons。 */
 async function loadCoupons() {
   loading.value = true
   try {
@@ -57,14 +60,17 @@ async function loadCoupons() {
   }
 }
 
+/** 处理 goLogs 逻辑。 */
 function goLogs() {
   uni.navigateTo({ url: '/pages/points-log/points-log' })
 }
 
+/** 处理 goExchanges 逻辑。 */
 function goExchanges() {
   uni.navigateTo({ url: '/pages/exchange-history/exchange-history' })
 }
 
+/** 兑换相关数据。 */
 async function redeem(c) {
   try {
     await new Promise((resolve, reject) => {

@@ -23,10 +23,12 @@ public class AdminBranchProductController {
 
     private final BranchProductAdminService branchProductAdminService;
 
+    /** 创建 AdminBranchProductController 实例。 */
     public AdminBranchProductController(BranchProductAdminService branchProductAdminService) {
         this.branchProductAdminService = branchProductAdminService;
     }
 
+    /** 查询管理端门店商品列表。 */
     @GetMapping
     public PageResponse<BranchProductRowDto> list(
             @AuthenticationPrincipal AuthUser user,
@@ -37,6 +39,7 @@ public class AdminBranchProductController {
         return branchProductAdminService.listBranchForHq(user, branchId, page, size);
     }
 
+    /** 处理管理端门店商品的 patch 逻辑。 */
     @PutMapping("/{productId}")
     public BranchProductRowDto patch(
             @AuthenticationPrincipal AuthUser user,

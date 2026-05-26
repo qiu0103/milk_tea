@@ -20,6 +20,7 @@ public class UserPointService {
     private final UserPointLogRepository userPointLogRepository;
     private final UserRepository userRepository;
 
+    /** 创建 UserPointService 实例。 */
     public UserPointService(
             UserPointRepository userPointRepository,
             UserPointLogRepository userPointLogRepository,
@@ -62,9 +63,11 @@ public class UserPointService {
             String remark
     ) {
         if (delta == 0) {
+            /** 获取总额积分migrate。 */
             return getTotalPointsOrMigrate(userId);
         }
         Instant now = Instant.now();
+        /** 应用delta。 */
         int updated = applyDelta(userId, delta, now);
         if (updated != 1) {
             if (delta < 0) {
@@ -77,6 +80,7 @@ public class UserPointService {
             }
         }
         UserPoint fresh = userPointRepository.findById(userId).orElseThrow();
+        /** 处理用户积分的 UserPointLog 逻辑。 */
         UserPointLog log = new UserPointLog();
         log.setUser(userRepository.getReferenceById(userId));
         log.setChangeType(changeType);
@@ -89,15 +93,18 @@ public class UserPointService {
         return fresh.getTotalPoints();
     }
 
+    /** 应用delta。 */
     private int applyDelta(Long userId, int delta, Instant now) {
         insertIfAbsent(userId, legacyPointsOf(userId));
         return userPointRepository.adjustByDelta(userId, delta, now);
     }
 
+    /** 处理用户积分的 insertIfAbsent 逻辑。 */
     private void insertIfAbsent(Long userId, int initialPoints) {
         userPointRepository.insertIfAbsent(userId, initialPoints, Instant.now());
     }
 
+    /** 处理用户积分的 legacyPointsOf 逻辑。 */
     private int legacyPointsOf(Long userId) {
         return userRepository.findById(userId).map(User::getPoints).orElse(0);
     }

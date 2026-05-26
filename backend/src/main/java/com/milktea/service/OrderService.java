@@ -101,6 +101,7 @@ public class OrderService {
         return totalAmount.setScale(0, RoundingMode.DOWN).intValue();
     }
 
+    /** 调整用户积分throw。 */
     private void adjustUserPointsOrThrow(Long userId, int delta, String orderNo) {
         if (delta == 0) {
             return;
@@ -136,6 +137,7 @@ public class OrderService {
     private final ObjectProvider<BranchSalesRankRedisWriter> rankRedisWriter;
     private final OrderNoGenerator orderNoGenerator;
 
+    /** 创建 OrderService 实例。 */
     public OrderService(
             ShopOrderRepository shopOrderRepository,
             CartItemRepository cartItemRepository,
@@ -176,12 +178,14 @@ public class OrderService {
         this.orderNoGenerator = orderNoGenerator;
     }
 
+    /** 处理导入sheetcolumns的 afterCommit 逻辑。 */
     private void afterCommit(Runnable action) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             action.run();
             return;
         }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            /** 处理导入sheetcolumns的 afterCommit 逻辑。 */
             @Override
             public void afterCommit() {
                 action.run();
@@ -189,20 +193,24 @@ public class OrderService {
         });
     }
 
+    /** 通知排行已支付。 */
     private void notifyRankPaid(Long orderId) {
         afterCommit(() -> rankRedisWriter.ifAvailable(w -> w.applyPaidOrder(orderId)));
     }
 
+    /** 通知排行取消之后支付。 */
     private void notifyRankCancelledAfterPay(Long orderId) {
         afterCommit(() -> rankRedisWriter.ifAvailable(w -> w.applyCancelledAfterPay(orderId)));
     }
 
+    /** 新建订单。 */
     @Transactional
     public OrderDetailDto createOrder(AuthUser user, CreateOrderRequest req) {
         if (user.role() != Role.CUSTOMER) {
             throw ApiException.forbidden("仅顾客可下单");
         }
         Branch branch = branchGateService.requireOpenBranchForCustomer(req.branchId());
+        /** 处理导入sheetcolumns的 ShopOrder 逻辑。 */
         ShopOrder order = new ShopOrder();
         order.setOrderNo(orderNoGenerator.next());
         order.setUserId(user.id());
@@ -215,6 +223,7 @@ public class OrderService {
             BigDecimal lineTotal = p.getPrice().multiply(BigDecimal.valueOf(lineReq.quantity()));
             total = total.add(lineTotal);
 
+            /** 处理导入sheetcolumns的 OrderItem 逻辑。 */
             OrderItem line = new OrderItem();
             line.setProductId(p.getId());
             line.setProductNameSnapshot(p.getName());
@@ -229,9 +238,11 @@ public class OrderService {
 
         productInventoryService.deductForNewPendingOrder(branch.getId(), order.getItems());
         shopOrderRepository.save(order);
+        /** 转换为详情。 */
         return toDetail(order);
     }
 
+    /** 新建订单购物车。 */
     @Transactional
     public OrderDetailDto createOrderFromCart(AuthUser user, Long branchId) {
         if (user.role() != Role.CUSTOMER) {
@@ -282,6 +293,7 @@ public class OrderService {
             throw ApiException.badRequest("购物车为空");
         }
 
+        /** 处理导入sheetcolumns的 ShopOrder 逻辑。 */
         ShopOrder order = new ShopOrder();
         order.setOrderNo(orderNoGenerator.next());
         order.setUserId(user.id());
@@ -290,13 +302,16 @@ public class OrderService {
 
         BigDecimal total = BigDecimal.ZERO;
         for (CartItem row : rows) {
+            /** 解析购物车规格ids。 */
             List<Long> optIds = parseCartOptionIds(row.getSelectedOptionValueIdsJson());
+            /** 新建订单明细请求。 */
             CreateOrderLineRequest lineReq = new CreateOrderLineRequest(row.getProductId(), row.getQuantity(), optIds);
             Product p =
                     productService.getSellableProductForBranchOrThrow(branch.getId(), lineReq.productId());
             BigDecimal lineTotal = p.getPrice().multiply(BigDecimal.valueOf(lineReq.quantity()));
             total = total.add(lineTotal);
 
+            /** 处理导入sheetcolumns的 OrderItem 逻辑。 */
             OrderItem line = new OrderItem();
             line.setProductId(p.getId());
             line.setProductNameSnapshot(p.getName());
@@ -318,6 +333,7 @@ public class OrderService {
         }
         cartItemRepository.saveAll(rows);
 
+        /** 转换为详情。 */
         return toDetail(order);
     }
 
@@ -329,6 +345,7 @@ public class OrderService {
                     .toList());
             return objectMapper.writeValueAsString(sorted);
         } catch (JsonProcessingException e) {
+            /** 处理导入sheetcolumns的 IllegalStateException 逻辑。 */
             throw new IllegalStateException("序列化购物车选项失败", e);
         }
     }
@@ -342,6 +359,7 @@ public class OrderService {
         List<CartItem> toSave = new ArrayList<>();
         for (CreateOrderLineRequest lineReq : req.lines()) {
             int remaining = lineReq.quantity();
+            /** 规范化购物车规格idsJSON。 */
             String json = normalizeCartOptionIdsJson(lineReq.selectedOptionValueIds());
             List<CartItem> candidates =
                     cartItemRepository
@@ -372,15 +390,18 @@ public class OrderService {
 
     /** 校验可售商品规格并生成快照 JSON（无规格为 {@code null}），供购物车写入展示文案与后端校验共用。 */
     public String validateOptionsAndSnapshotForProduct(Product p, List<Long> selectedOptionValueIds) {
+        /** 构建options快照。 */
         return buildOptionsSnapshot(p, new CreateOrderLineRequest(p.getId(), 1, selectedOptionValueIds));
     }
 
+    /** 查询myorders列表。 */
     public PageResponse<OrderDetailDto> listMyOrders(AuthUser user, int page, int size) {
         if (user.role() != Role.CUSTOMER) {
             throw ApiException.forbidden("仅顾客可查看本人订单");
         }
         PageRequest pr = PageRequest.of(normalizePage(page), clampSize(size), Sort.by(Sort.Direction.DESC, "createdAt"));
         Page<ShopOrder> result = shopOrderRepository.findByUserIdOrderByCreatedAtDesc(user.id(), pr);
+        /** 映射分页。 */
         return mapPage(result);
     }
 
@@ -415,9 +436,11 @@ public class OrderService {
                 .distinct()
                 .sorted(Comparator.naturalOrder())
                 .toList();
+        /** 处理导入sheetcolumns的 TeaCalendarDto 逻辑。 */
         return new TeaCalendarDto(requested.getYear(), requested.getMonthValue(), days);
     }
 
+    /** 查询管理端总部列表。 */
     public PageResponse<OrderDetailDto> listForAdminHq(AuthUser viewer, Long branchFilter, int page, int size) {
         if (!AdminRoles.isHeadquarters(viewer.role())) {
             throw ApiException.forbidden("无权限");
@@ -427,9 +450,11 @@ public class OrderService {
                 branchFilter == null
                         ? shopOrderRepository.findAllByOrderByCreatedAtDesc(pr)
                         : shopOrderRepository.findAllByBranch_IdOrderByCreatedAtDesc(branchFilter, pr);
+        /** 映射分页。 */
         return mapPage(result);
     }
 
+    /** 查询orders门店管理端列表。 */
     public PageResponse<OrderDetailDto> listOrdersForBranchAdmin(AuthUser viewer, int page, int size) {
         if (!AdminRoles.isBranch(viewer.role()) || viewer.branchId() == null) {
             throw ApiException.forbidden("无权限");
@@ -437,12 +462,15 @@ public class OrderService {
         PageRequest pr = PageRequest.of(normalizePage(page), clampSize(size), Sort.by(Sort.Direction.DESC, "createdAt"));
         Page<ShopOrder> result =
                 shopOrderRepository.findAllByBranch_IdOrderByCreatedAtDesc(viewer.branchId(), pr);
+        /** 映射分页。 */
         return mapPage(result);
     }
+    /** 获取订单。 */
     public OrderDetailDto getOrder(AuthUser viewer, Long orderId) {
         ShopOrder order = shopOrderRepository.findById(orderId)
                 .orElseThrow(() -> ApiException.notFound("订单不存在"));
         if (AdminRoles.isHeadquarters(viewer.role())) {
+            /** 转换为详情。 */
             return toDetail(order);
         }
         if (AdminRoles.isBranch(viewer.role())) {
@@ -450,17 +478,20 @@ public class OrderService {
             if (bound == null || !bound.equals(order.getBranch().getId())) {
                 throw ApiException.forbidden("无权限");
             }
+            /** 转换为详情。 */
             return toDetail(order);
         }
         if (viewer.role() == Role.CUSTOMER) {
             if (!order.getUserId().equals(viewer.id())) {
                 throw ApiException.forbidden("不可查看他人订单");
             }
+            /** 转换为详情。 */
             return toDetail(order);
         }
         throw ApiException.forbidden("无权限");
     }
 
+    /** 支付导入sheetcolumns。 */
     @Transactional
     public PayResultDto pay(AuthUser user, Long orderId) {
         if (user.role() != Role.CUSTOMER) {
@@ -470,11 +501,13 @@ public class OrderService {
                 .orElseThrow(() -> ApiException.forbidden("不可操作他人订单"));
         if (order.getStatus() == OrderStatus.PAID) {
             markCartItemsPaidForOrder(orderId);
+            /** 支付结果DTO。 */
             return new PayResultDto(order.getId(), order.getOrderNo(), order.getStatus().name(), true);
         }
         if (order.getStatus() != OrderStatus.PENDING_PAYMENT) {
             throw ApiException.conflict("订单状态不可支付");
         }
+        /** 处理导入sheetcolumns的 pointsFromOrderTotal 逻辑。 */
         int earned = pointsFromOrderTotal(order.getTotalAmount());
         Instant now = Instant.now();
         int rows = shopOrderRepository.markPaidIfStillPending(
@@ -490,6 +523,7 @@ public class OrderService {
                     .orElseThrow(() -> ApiException.forbidden("不可操作他人订单"));
             if (fresh.getStatus() == OrderStatus.PAID) {
                 markCartItemsPaidForOrder(orderId);
+                /** 支付结果DTO。 */
                 return new PayResultDto(fresh.getId(), fresh.getOrderNo(), fresh.getStatus().name(), true);
             }
             throw ApiException.conflict("订单状态不可支付");
@@ -497,6 +531,7 @@ public class OrderService {
         markCartItemsPaidForOrder(orderId);
         adjustUserPointsOrThrow(order.getUserId(), earned, order.getOrderNo());
         notifyRankPaid(orderId);
+        /** 支付结果DTO。 */
         return new PayResultDto(order.getId(), order.getOrderNo(), OrderStatus.PAID.name(), false);
     }
 
@@ -511,6 +546,7 @@ public class OrderService {
         ShopOrder order = shopOrderRepository.findByIdAndUserId(orderId, user.id())
                 .orElseThrow(() -> ApiException.forbidden("不可操作他人订单"));
         if (order.getStatus() == OrderStatus.USER_CANCELLED_AFTER_PAY) {
+            /** 转换为详情。 */
             return toDetail(order);
         }
         if (order.getStatus() != OrderStatus.PAID) {
@@ -526,6 +562,7 @@ public class OrderService {
             throw ApiException.conflict("已超过支付后退单时限");
         }
         List<OrderItem> lines = order.getItems().stream().toList();
+        /** 处理导入sheetcolumns的 pointsFromOrderTotal 逻辑。 */
         int earned = pointsFromOrderTotal(order.getTotalAmount());
         int rows = shopOrderRepository.markUserCancelledAfterPayIfStillPaid(
                 orderId,
@@ -540,6 +577,7 @@ public class OrderService {
             ShopOrder fresh = shopOrderRepository.findByIdAndUserId(orderId, user.id())
                     .orElseThrow(() -> ApiException.forbidden("不可操作他人订单"));
             if (fresh.getStatus() == OrderStatus.USER_CANCELLED_AFTER_PAY) {
+                /** 转换为详情。 */
                 return toDetail(fresh);
             }
             throw ApiException.conflict("当前订单状态不可退单");
@@ -550,6 +588,7 @@ public class OrderService {
         notifyRankCancelledAfterPay(orderId);
         ShopOrder result = shopOrderRepository.findByIdAndUserId(orderId, user.id())
                 .orElseThrow(() -> ApiException.forbidden("不可操作他人订单"));
+        /** 转换为详情。 */
         return toDetail(result);
     }
 
@@ -584,6 +623,7 @@ public class OrderService {
         shopOrderRepository.saveAll(stale);
     }
 
+    /** 解析购物车规格ids。 */
     private List<Long> parseCartOptionIds(String json) {
         try {
             if (json == null || json.isBlank()) {
@@ -595,6 +635,7 @@ public class OrderService {
         }
     }
 
+    /** 标记购物车items已支付订单。 */
     private void markCartItemsPaidForOrder(Long orderId) {
         Instant now = Instant.now();
         cartItemRepository.updateCartItemsToPaidForOrder(orderId, CartItemStatus.PAID, now);
@@ -606,6 +647,7 @@ public class OrderService {
         cartItemRepository.unlinkPaidCartItemsBackToCart(orderId, CartItemStatus.IN_CART, CartItemStatus.PAID, now);
     }
 
+    /** 处理导入sheetcolumns的 revertCartItemsForCancelledOrder 逻辑。 */
     private void revertCartItemsForCancelledOrder(Long orderId) {
         Instant now = Instant.now();
         cartItemRepository.unlinkNonPaidCartItemsFromOrder(orderId, CartItemStatus.IN_CART, CartItemStatus.PAID, now);
@@ -616,6 +658,7 @@ public class OrderService {
      * 返回订单行快照 JSON（{@link com.milktea.web.dto.OptionSnapshotEntry} 数组），无规格时返回 {@code null}。
      */
     private String buildOptionsSnapshot(Product p, CreateOrderLineRequest lineReq) {
+        /** 构建options快照。 */
         return buildOptionsSnapshot(p, lineReq, null);
     }
 
@@ -686,10 +729,12 @@ public class OrderService {
         try {
             return objectMapper.writeValueAsString(snapshot);
         } catch (JsonProcessingException e) {
+            /** 处理导入sheetcolumns的 IllegalStateException 逻辑。 */
             throw new IllegalStateException("序列化规格快照失败", e);
         }
     }
 
+    /** 转换为详情。 */
     private OrderDetailDto toDetail(ShopOrder o) {
         var items = o.getItems().stream()
                 .map(this::toItemDto)
@@ -701,6 +746,7 @@ public class OrderService {
         String refundableUntil = null;
         if (o.getStatus() == OrderStatus.PAID && o.getPaidAt() != null) {
             Instant until = o.getPaidAt().plus(cancelWindow);
+            /** 格式化instant。 */
             refundableUntil = formatInstant(until);
             canCancelAfterPay = now.isBefore(until);
         }
@@ -708,6 +754,7 @@ public class OrderService {
         String cancelReason = o.getCancelReason() != null ? o.getCancelReason().name() : null;
         Long branchId = o.getBranch() != null ? o.getBranch().getId() : null;
         String branchName = o.getBranch() != null ? o.getBranch().getName() : null;
+        /** 处理导入sheetcolumns的 OrderDetailDto 逻辑。 */
         return new OrderDetailDto(
                 o.getId(),
                 o.getOrderNo(),
@@ -727,11 +774,14 @@ public class OrderService {
         );
     }
 
+    /** 格式化instant。 */
     private static String formatInstant(Instant i) {
         return DISPLAY_TIME.format(i);
     }
 
+    /** 转换为条目DTO。 */
     private OrderItemDto toItemDto(OrderItem i) {
+        /** 处理导入sheetcolumns的 OrderItemDto 逻辑。 */
         return new OrderItemDto(
                 i.getId(),
                 i.getProductId(),
@@ -765,6 +815,7 @@ public class OrderService {
             wb.write(bos);
             return bos.toByteArray();
         } catch (IOException e) {
+            /** 处理导入sheetcolumns的 IllegalStateException 逻辑。 */
             throw new IllegalStateException("生成模板失败", e);
         }
     }
@@ -775,9 +826,11 @@ public class OrderService {
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public OrderImportResultDto importOrdersFromSpreadsheetForAdmin(InputStream in, String originalFilename) {
+        /** 导入ordersspreadsheet管理端。 */
         return importOrdersFromSpreadsheetForAdmin(in, originalFilename, null);
     }
 
+    /** 导入ordersspreadsheet管理端。 */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public OrderImportResultDto importOrdersFromSpreadsheetForAdmin(
             InputStream in,
@@ -785,24 +838,31 @@ public class OrderService {
             OrderImportProgressCallback progress
     ) {
         try {
+            /** 处理导入sheetcolumns的 BufferedInputStream 逻辑。 */
             BufferedInputStream bin = new BufferedInputStream(in);
+            /** 判断是否xlsxfilename。 */
             boolean xlsx = isXlsxFilename(originalFilename);
             if (!xlsx) {
                 bin.mark(8);
+                /** 判断是否zipleadingbytes。 */
                 xlsx = isZipLeadingBytes(bin);
                 bin.reset();
             }
             if (xlsx) {
+                /** 导入ordersxlsxeasyExcel。 */
                 return importOrdersFromXlsxEasyExcel(bin, progress);
             }
             byte[] raw = bin.readAllBytes();
+            /** 解析CSVbytestable。 */
             List<List<String>> table = parseCsvBytesToTable(raw);
+            /** 导入orderstable。 */
             return importOrdersFromTable(table, progress);
         } catch (IOException e) {
             throw ApiException.badRequest("读取文件失败");
         }
     }
 
+    /** 判断是否xlsxfilename。 */
     private static boolean isXlsxFilename(String originalFilename) {
         return originalFilename != null && originalFilename.toLowerCase(Locale.ROOT).endsWith(".xlsx");
     }
@@ -829,16 +889,20 @@ public class OrderService {
         AnalysisEventListener<Map<Integer, String>> listener = new AnalysisEventListener<>() {
             private ImportSheetColumns cols;
 
+            /** 处理导入sheetcolumns的 invokeHeadMap 逻辑。 */
             @Override
             public void invokeHeadMap(Map<Integer, String> headMap, AnalysisContext context) {
+                /** 映射integerstringcell列表。 */
                 List<String> headerCells = mapIntegerStringToCellList(headMap);
                 if (headerCells.stream().allMatch(String::isBlank)) {
                     throw ApiException.badRequest("Excel 表头无效");
                 }
+                /** 解析导入请求头行。 */
                 LinkedHashMap<String, Integer> headerIndex = parseImportHeaderRow(headerCells);
                 cols = ImportSheetColumns.fromHeader(headerIndex);
             }
 
+            /** 处理导入sheetcolumns的 invoke 逻辑。 */
             @Override
             public void invoke(Map<Integer, String> data, AnalysisContext context) {
                 if (cols == null) {
@@ -871,6 +935,7 @@ public class OrderService {
                 }
             }
 
+            /** 处理导入sheetcolumns的 doAfterAllAnalysed 逻辑。 */
             @Override
             public void doAfterAllAnalysed(AnalysisContext context) {
                 if (cols == null) {
@@ -892,9 +957,11 @@ public class OrderService {
             rethrowIfCauseIsApiException(e);
             throw e;
         }
+        /** 处理导入sheetcolumns的 finishImportFromParsedRows 逻辑。 */
         return finishImportFromParsedRows(rows, progress);
     }
 
+    /** 处理导入sheetcolumns的 rethrowIfCauseIsApiException 逻辑。 */
     private static void rethrowIfCauseIsApiException(Throwable e) {
         for (Throwable t = e; t != null; t = t.getCause()) {
             if (t instanceof ApiException ex) {
@@ -903,6 +970,7 @@ public class OrderService {
         }
     }
 
+    /** 映射integerstringcell列表。 */
     private static List<String> mapIntegerStringToCellList(Map<Integer, String> map) {
         if (map == null || map.isEmpty()) {
             return new ArrayList<>();
@@ -916,12 +984,14 @@ public class OrderService {
         return list;
     }
 
+    /** 解析CSVbytestable。 */
     private List<List<String>> parseCsvBytesToTable(byte[] raw) {
         if (raw.length >= 3 && (raw[0] & 0xFF) == 0xEF && (raw[1] & 0xFF) == 0xBB && (raw[2] & 0xFF) == 0xBF) {
             raw = Arrays.copyOfRange(raw, 3, raw.length);
         }
         List<List<String>> table = new ArrayList<>();
         try (BufferedReader br = new BufferedReader(
+                /** 处理导入sheetcolumns的 InputStreamReader 逻辑。 */
                 new InputStreamReader(new ByteArrayInputStream(raw), StandardCharsets.UTF_8))) {
             String ln;
             while ((ln = br.readLine()) != null) {
@@ -939,6 +1009,7 @@ public class OrderService {
         return table;
     }
 
+    /** 规范化table行widths。 */
     private static void normalizeTableRowWidths(List<List<String>> table) {
         int w = table.stream().mapToInt(List::size).max().orElse(0);
         for (List<String> row : table) {
@@ -948,7 +1019,9 @@ public class OrderService {
         }
     }
 
+    /** 导入orderstable。 */
     private OrderImportResultDto importOrdersFromTable(List<List<String>> table, OrderImportProgressCallback progress) {
+        /** 解析导入请求头行。 */
         LinkedHashMap<String, Integer> headerIndex = parseImportHeaderRow(table.get(0));
         ImportSheetColumns cols = ImportSheetColumns.fromHeader(headerIndex);
         List<ImportCsvRow> rows = new ArrayList<>();
@@ -956,9 +1029,11 @@ public class OrderService {
             int lineNum = i + 1;
             rows.add(parseImportDataRow(cols, lineNum, table.get(i)));
         }
+        /** 处理导入sheetcolumns的 finishImportFromParsedRows 逻辑。 */
         return finishImportFromParsedRows(rows, progress);
     }
 
+    /** 处理导入sheetcolumns的 prefetchImportEntities 逻辑。 */
     private ImportPrefetchContext prefetchImportEntities(List<ImportCsvRow> rows) {
         return readOnlyPrefetchTemplate.execute(status -> {
             Set<String> usernames = rows.stream().map(r -> r.username().trim()).collect(Collectors.toSet());
@@ -993,10 +1068,12 @@ public class OrderService {
                 }
             }
 
+            /** 导入prefetchcontext。 */
             return new ImportPrefetchContext(usersByUsername, productsById, optionById);
         });
     }
 
+    /** 处理导入sheetcolumns的 finishImportFromParsedRows 逻辑。 */
     private OrderImportResultDto finishImportFromParsedRows(List<ImportCsvRow> rows, OrderImportProgressCallback progress) {
         if (rows.size() > orderProperties.getImportMaxRows()) {
             throw ApiException.badRequest("数据行超过上限 " + orderProperties.getImportMaxRows());
@@ -1017,6 +1094,7 @@ public class OrderService {
             progress.onTotalsKnown(totalGroups);
         }
 
+        /** 处理导入sheetcolumns的 prefetchImportEntities 逻辑。 */
         ImportPrefetchContext ctx = prefetchImportEntities(rows);
 
         List<OrderImportErrorDto> errors = new ArrayList<>();
@@ -1062,9 +1140,11 @@ public class OrderService {
         }
 
         String completedAt = DISPLAY_TIME.format(Instant.now());
+        /** 处理导入sheetcolumns的 OrderImportResultDto 逻辑。 */
         return new OrderImportResultDto(success, errors.size(), errors, completedAt);
     }
 
+    /** 解析导入数据行。 */
     private static ImportCsvRow parseImportDataRow(ImportSheetColumns cols, int lineNum, List<String> cells) {
         List<String> row = new ArrayList<>(cells);
         if (row.size() <= cols.maxCol()) {
@@ -1096,6 +1176,7 @@ public class OrderService {
         if (quantity < 1 || quantity > 99) {
             throw ApiException.badRequest("第 " + lineNum + " 行：quantity 须在 1～99");
         }
+        /** 导入CSV行。 */
         return new ImportCsvRow(lineNum, orderGroup, username, statusRaw, productId, quantity, opts, paidRaw, cancelledRaw);
     }
 
@@ -1110,7 +1191,9 @@ public class OrderService {
             int iCancelled,
             int maxCol
     ) {
+        /** 处理导入sheetcolumns的 fromHeader 逻辑。 */
         private static ImportSheetColumns fromHeader(LinkedHashMap<String, Integer> headerIndex) {
+            /** 导入sheetcolumns。 */
             return new ImportSheetColumns(
                     optionalCol(headerIndex, "order_group"),
                     requireCol(headerIndex, "username"),
@@ -1125,6 +1208,7 @@ public class OrderService {
         }
     }
 
+    /** 确保规格栏fieldconsistency。 */
     private void ensureGroupFieldConsistency(List<ImportCsvRow> lines) {
         ImportCsvRow a = lines.get(0);
         for (ImportCsvRow r : lines) {
@@ -1143,6 +1227,7 @@ public class OrderService {
         }
     }
 
+    /** 处理导入sheetcolumns的 persistImportedOrderGroup 逻辑。 */
     private void persistImportedOrderGroup(List<ImportCsvRow> lines, ImportPrefetchContext ctx) {
         ImportCsvRow head = lines.get(0);
         OrderStatus target;
@@ -1160,10 +1245,13 @@ public class OrderService {
             throw ApiException.badRequest("仅可为顾客账号导入订单：" + head.username());
         }
 
+        /** 解析导入instant。 */
         Instant paidAt = parseImportInstant(head.paidAtRaw(), "paid_at");
+        /** 解析导入instant。 */
         Instant cancelledAt = parseImportInstant(head.cancelledAtRaw(), "cancelled_at");
         validateImportTargetStatus(target, paidAt);
 
+        /** 处理导入sheetcolumns的 ShopOrder 逻辑。 */
         ShopOrder order = new ShopOrder();
         order.setOrderNo(orderNoGenerator.next());
         Branch defaultBranch =
@@ -1173,6 +1261,7 @@ public class OrderService {
         order.setStatus(OrderStatus.PENDING_PAYMENT);
         BigDecimal total = BigDecimal.ZERO;
         for (ImportCsvRow r : lines) {
+            /** 新建订单明细请求。 */
             CreateOrderLineRequest lineReq = new CreateOrderLineRequest(
                     r.productId(), r.quantity(), parseImportOptionIds(r.optionValueIdsRaw()));
             Product p = ctx.productsById().get(lineReq.productId());
@@ -1181,6 +1270,7 @@ public class OrderService {
             }
             BigDecimal lineTotal = p.getPrice().multiply(BigDecimal.valueOf(lineReq.quantity()));
             total = total.add(lineTotal);
+            /** 处理导入sheetcolumns的 OrderItem 逻辑。 */
             OrderItem line = new OrderItem();
             line.setProductId(p.getId());
             line.setProductNameSnapshot(p.getName());
@@ -1201,12 +1291,14 @@ public class OrderService {
         }
     }
 
+    /** 校验导入目标状态。 */
     private static void validateImportTargetStatus(OrderStatus target, Instant paidAt) {
         if (target == OrderStatus.USER_CANCELLED_AFTER_PAY && paidAt == null) {
             throw ApiException.badRequest("状态 USER_CANCELLED_AFTER_PAY 须填写 paid_at");
         }
     }
 
+    /** 应用importedfinal状态。 */
     private void applyImportedFinalStatus(ShopOrder order, OrderStatus target, Instant paidAt, Instant cancelledAt) {
         Instant now = Instant.now();
         switch (target) {
@@ -1238,6 +1330,7 @@ public class OrderService {
         }
     }
 
+    /** 解析导入instant。 */
     private Instant parseImportInstant(String raw, String fieldLabel) {
         if (raw == null || raw.isBlank()) {
             return null;
@@ -1260,6 +1353,7 @@ public class OrderService {
         }
     }
 
+    /** 解析导入规格ids。 */
     private static List<Long> parseImportOptionIds(String raw) {
         if (raw == null || raw.isBlank()) {
             return List.of();
@@ -1280,6 +1374,7 @@ public class OrderService {
         return ids;
     }
 
+    /** 解析导入请求头行。 */
     private static LinkedHashMap<String, Integer> parseImportHeaderRow(List<String> headerCells) {
         LinkedHashMap<String, Integer> map = new LinkedHashMap<>();
         for (int i = 0; i < headerCells.size(); i++) {
@@ -1291,6 +1386,7 @@ public class OrderService {
         return map;
     }
 
+    /** 校验并获取col。 */
     private static int requireCol(Map<String, Integer> headerIndex, String name) {
         Integer idx = headerIndex.get(name.toLowerCase(Locale.ROOT));
         if (idx == null) {
@@ -1299,6 +1395,7 @@ public class OrderService {
         return idx;
     }
 
+    /** 处理导入sheetcolumns的 optionalCol 逻辑。 */
     private static int optionalCol(Map<String, Integer> headerIndex, String name) {
         Integer idx = headerIndex.get(name.toLowerCase(Locale.ROOT));
         return idx == null ? -1 : idx;
@@ -1309,6 +1406,7 @@ public class OrderService {
      */
     private static List<String> parseCsvLine(String line) {
         List<String> out = new ArrayList<>();
+        /** 处理导入sheetcolumns的 StringBuilder 逻辑。 */
         StringBuilder cur = new StringBuilder();
         boolean inQuotes = false;
         for (int i = 0; i < line.length(); i++) {
@@ -1359,10 +1457,12 @@ public class OrderService {
     ) {
     }
 
+    /** 规范化分页。 */
     private int normalizePage(int page) {
         return Math.max(0, page);
     }
 
+    /** 处理导入sheetcolumns的 clampSize 逻辑。 */
     private int clampSize(int size) {
         if (size <= 0) {
             return DEFAULT_PAGE_SIZE;
@@ -1370,6 +1470,7 @@ public class OrderService {
         return Math.min(size, MAX_PAGE_SIZE);
     }
 
+    /** 映射分页。 */
     private PageResponse<OrderDetailDto> mapPage(Page<ShopOrder> page) {
         return new PageResponse<>(
                 page.getContent().stream().map(this::toDetail).toList(),

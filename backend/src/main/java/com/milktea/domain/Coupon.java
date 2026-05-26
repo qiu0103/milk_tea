@@ -46,74 +46,92 @@ public class Coupon {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt = Instant.now();
 
+    /** 获取ID。 */
     public Long getId() {
         return id;
     }
 
+    /** 设置ID。 */
     public void setId(Long id) {
         this.id = id;
     }
 
+    /** 获取title。 */
     public String getTitle() {
         return title;
     }
 
+    /** 设置title。 */
     public void setTitle(String title) {
         this.title = title;
     }
 
+    /** 获取deductamount。 */
     public BigDecimal getDeductAmount() {
         return deductAmount;
     }
 
+    /** 设置deductamount。 */
     public void setDeductAmount(BigDecimal deductAmount) {
         this.deductAmount = deductAmount;
     }
 
+    /** 获取积分required。 */
     public int getPointsRequired() {
         return pointsRequired;
     }
 
+    /** 设置积分required。 */
     public void setPointsRequired(int pointsRequired) {
         this.pointsRequired = pointsRequired;
     }
 
+    /** 获取validuntil。 */
     public LocalDate getValidUntil() {
         return validUntil;
     }
 
+    /** 设置validuntil。 */
     public void setValidUntil(LocalDate validUntil) {
         this.validUntil = validUntil;
     }
 
+    /** 获取listed时间。 */
     public Instant getListedAt() {
         return listedAt;
     }
 
+    /** 设置listed时间。 */
     public void setListedAt(Instant listedAt) {
         this.listedAt = listedAt;
     }
 
+    /** 获取状态。 */
     public CouponShelfStatus getStatus() {
         return status;
     }
 
+    /** 设置状态。 */
     public void setStatus(CouponShelfStatus status) {
         this.status = status;
     }
 
+    /** 获取创建时间。 */
     public Instant getCreatedAt() {
         return createdAt;
     }
 
+    /** 设置创建时间。 */
     public void setCreatedAt(Instant createdAt) {
         this.createdAt = createdAt;
     }
 
+    /** 获取更新时间。 */
     public Instant getUpdatedAt() {
         return updatedAt;
     }
 
+    /** 设置更新时间。 */
     public void setUpdatedAt(Instant updatedAt) {
         this.updatedAt = updatedAt;
     }

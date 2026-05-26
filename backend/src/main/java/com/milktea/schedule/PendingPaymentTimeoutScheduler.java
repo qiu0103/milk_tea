@@ -9,10 +9,12 @@ public class PendingPaymentTimeoutScheduler {
 
     private final OrderService orderService;
 
+    /** 创建 PendingPaymentTimeoutScheduler 实例。 */
     public PendingPaymentTimeoutScheduler(OrderService orderService) {
         this.orderService = orderService;
     }
 
+    /** 取消stale待处理orders。 */
     @Scheduled(fixedDelayString = "${milktea.order.cancel-task-interval-ms:60000}")
     public void cancelStalePendingOrders() {
         orderService.cancelStalePendingPaymentOrdersDueNow();

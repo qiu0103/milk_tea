@@ -29,34 +29,42 @@ public class UserPoint {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt = Instant.now();
 
+    /** 获取用户ID。 */
     public Long getUserId() {
         return userId;
     }
 
+    /** 设置用户ID。 */
     public void setUserId(Long userId) {
         this.userId = userId;
     }
 
+    /** 获取用户。 */
     public User getUser() {
         return user;
     }
 
+    /** 设置用户。 */
     public void setUser(User user) {
         this.user = user;
     }
 
+    /** 获取总额积分。 */
     public int getTotalPoints() {
         return totalPoints;
     }
 
+    /** 设置总额积分。 */
     public void setTotalPoints(int totalPoints) {
         this.totalPoints = totalPoints;
     }
 
+    /** 获取更新时间。 */
     public Instant getUpdatedAt() {
         return updatedAt;
     }
 
+    /** 设置更新时间。 */
     public void setUpdatedAt(Instant updatedAt) {
         this.updatedAt = updatedAt;
     }

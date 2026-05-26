@@ -42,6 +42,7 @@ let submitLock = false
 
 const total = computed(() => cartTotalAmount(lines.value))
 
+/** 处理 lineTotal 逻辑。 */
 function lineTotal(it) {
   const u = Number(it.unitPrice)
   const q = Number(it.quantity)
@@ -70,10 +71,12 @@ onShow(async () => {
   }
 })
 
+/** 处理 back 逻辑。 */
 function back() {
   uni.navigateBack()
 }
 
+/** 提交相关数据。 */
 async function submit() {
   if (submitLock || submitting.value || !lines.value.length) return
   submitLock = true

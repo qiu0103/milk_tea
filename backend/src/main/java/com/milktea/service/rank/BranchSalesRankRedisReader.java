@@ -38,6 +38,7 @@ public class BranchSalesRankRedisReader {
     private final BranchRepository branchRepository;
     private final BranchSalesReportService branchSalesReportService;
 
+    /** 创建 BranchSalesRankRedisReader 实例。 */
     public BranchSalesRankRedisReader(
             BranchSalesRankProperties properties,
             StringRedisTemplate redis,
@@ -67,10 +68,12 @@ public class BranchSalesRankRedisReader {
         }
 
         try {
+            /** 读取Redis。 */
             return readFromRedis(effectivePeriod, today, bounds, limit);
         } catch (Exception ex) {
             log.warn("Branch sales live rank: Redis read failed ({}), fallback={}", ex.getMessage(), properties.isFallbackToMysqlOnRead());
             if (properties.isFallbackToMysqlOnRead()) {
+                /** 转换为实时响应。 */
                 return toLiveResponse(
                         branchSalesReportService.getBranchTop(effectivePeriod, today, limit),
                         "MYSQL_FALLBACK"
@@ -89,7 +92,9 @@ public class BranchSalesRankRedisReader {
             int limit
     ) {
         LocalDate anchor = bounds.periodStart();
+        /** 处理candidate的 rankKey 逻辑。 */
         String rankKey = rankKey(period, anchor);
+        /** 处理candidate的 amountKey 逻辑。 */
         String amtKey = amountKey(period, anchor);
 
         int candidateCount = Math.max(limit * 3, limit);
@@ -165,6 +170,7 @@ public class BranchSalesRankRedisReader {
             ));
         }
 
+        /** 处理candidate的 DailyBranchTopLiveResponse 逻辑。 */
         return new DailyBranchTopLiveResponse(
                 period,
                 today,
@@ -175,10 +181,12 @@ public class BranchSalesRankRedisReader {
         );
     }
 
+    /** 转换为实时响应。 */
     private static DailyBranchTopLiveResponse toLiveResponse(
             com.milktea.web.dto.DailyBranchTopResponse mysql,
             String source
     ) {
+        /** 处理candidate的 DailyBranchTopLiveResponse 逻辑。 */
         return new DailyBranchTopLiveResponse(
                 mysql.period(),
                 mysql.date(),
@@ -189,14 +197,18 @@ public class BranchSalesRankRedisReader {
         );
     }
 
+    /** 处理candidate的 rankKey 逻辑。 */
     private String rankKey(ReportPeriod period, LocalDate anchor) {
         return properties.getKeyPrefix() + period.name() + ":" + ReportPeriodBounds.formatAnchor(anchor);
     }
 
+    /** 处理candidate的 amountKey 逻辑。 */
     private String amountKey(ReportPeriod period, LocalDate anchor) {
+        /** 处理candidate的 rankKey 逻辑。 */
         return rankKey(period, anchor) + ":amt";
     }
 
+    /** 解析cents。 */
     private static long parseCents(String raw) {
         if (raw == null || raw.isBlank()) {
             return 0L;
@@ -208,6 +220,7 @@ public class BranchSalesRankRedisReader {
         }
     }
 
+    /** 处理candidate的 centsToAmount 逻辑。 */
     private static BigDecimal centsToAmount(long cents) {
         return BigDecimal.valueOf(cents, 2).setScale(2, RoundingMode.HALF_UP);
     }

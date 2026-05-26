@@ -26,15 +26,19 @@ public class SecurityConfig {
 
     private final ObjectMapper objectMapper;
 
+    /** 创建 SecurityConfig 实例。 */
     public SecurityConfig(ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
     }
 
+    /** 处理security的 passwordEncoder 逻辑。 */
     @Bean
     public PasswordEncoder passwordEncoder() {
+        /** 处理security的 BCryptPasswordEncoder 逻辑。 */
         return new BCryptPasswordEncoder();
     }
 
+    /** 处理security的 securityFilterChain 逻辑。 */
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtAuthFilter jwtAuthFilter) throws Exception {
         http.csrf(csrf -> csrf.disable());
@@ -52,6 +56,7 @@ public class SecurityConfig {
         return http.build();
     }
 
+    /** 写入错误。 */
     private void writeError(HttpServletResponse res, int status, String code, String message) throws java.io.IOException {
         res.setStatus(status);
         res.setContentType(MediaType.APPLICATION_JSON_VALUE);

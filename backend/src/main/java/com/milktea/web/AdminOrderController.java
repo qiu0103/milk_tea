@@ -45,6 +45,7 @@ public class AdminOrderController {
     private final OrderImportJobRegistry orderImportJobRegistry;
     private final Executor orderImportExecutor;
 
+    /** 创建 AdminOrderController 实例。 */
     public AdminOrderController(
             OrderService orderService,
             OrderImportJobRegistry orderImportJobRegistry,
@@ -55,6 +56,7 @@ public class AdminOrderController {
         this.orderImportExecutor = orderImportExecutor;
     }
 
+    /** 查询管理端订单列表。 */
     @GetMapping
     public PageResponse<OrderDetailDto> list(
             @AuthenticationPrincipal AuthUser user,
@@ -69,22 +71,26 @@ public class AdminOrderController {
             value = "/import/template",
             produces = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     )
+    /** 导入template。 */
     public void importTemplate(HttpServletResponse response) throws IOException {
         response.setHeader("Content-Disposition", "attachment; filename=\"order-import-template.xlsx\"");
         response.getOutputStream().write(orderService.buildImportTemplateXlsx());
     }
 
+    /** 获取导入任务。 */
     @GetMapping("/import/jobs/{jobId}")
     public OrderImportJobStatusDto getImportJob(@PathVariable String jobId) {
         return orderImportJobRegistry.get(jobId)
                 .orElseThrow(() -> ApiException.notFound("导入任务不存在"));
     }
 
+    /** 处理管理端订单的 get 逻辑。 */
     @GetMapping("/{id}")
     public OrderDetailDto get(@AuthenticationPrincipal AuthUser user, @PathVariable Long id) {
         return orderService.getOrder(user, id);
     }
 
+    /** 导入spreadsheet。 */
     @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<OrderImportJobAcceptedDto> importSpreadsheet(@RequestParam("file") MultipartFile file) {
         if (file == null || file.isEmpty()) {
@@ -99,18 +105,22 @@ public class AdminOrderController {
             String jobId = orderImportJobRegistry.createJob();
             orderImportExecutor.execute(() -> {
                 try {
+                    /** 处理管理端订单的 OrderImportProgressCallback 逻辑。 */
                     OrderImportProgressCallback progress = new OrderImportProgressCallback() {
+                        /** 处理totalsknown。 */
                         @Override
                         public void onTotalsKnown(int totalOrderGroups) {
                             orderImportJobRegistry.setTotals(jobId, totalOrderGroups);
                         }
 
+                        /** 处理进度。 */
                         @Override
                         public void onProgress(int processedOrderGroups, int totalOrderGroups) {
                             orderImportJobRegistry.setProgress(jobId, processedOrderGroups, totalOrderGroups);
                         }
                     };
                     OrderImportResultDto result = orderService.importOrdersFromSpreadsheetForAdmin(
+                            /** 处理管理端订单的 ByteArrayInputStream 逻辑。 */
                             new ByteArrayInputStream(bytes),
                             originalFilename,
                             progress

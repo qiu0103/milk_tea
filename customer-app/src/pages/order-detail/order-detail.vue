@@ -68,6 +68,7 @@ const statusText = computed(() => {
   return '待支付'
 })
 
+/** 处理 optionsLine 逻辑。 */
 function optionsLine(snapshot) {
   if (!snapshot) return ''
   try {
@@ -94,6 +95,7 @@ onShow(() => {
   }
 })
 
+/** 加载相关数据。 */
 async function load() {
   try {
     order.value = await request({ url: '/orders/' + oid })
@@ -102,6 +104,7 @@ async function load() {
   }
 }
 
+/** 支付相关数据。 */
 async function pay() {
   paying.value = true
   try {
@@ -115,6 +118,7 @@ async function pay() {
   }
 }
 
+/** 取消之后支付。 */
 async function cancelAfterPay() {
   uni.showModal({
     title: '确认退单',

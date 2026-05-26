@@ -16,10 +16,12 @@ public class CustomerProfileController {
 
     private final AuthService authService;
 
+    /** 创建 CustomerProfileController 实例。 */
     public CustomerProfileController(AuthService authService) {
         this.authService = authService;
     }
 
+    /** 处理顾客资料的 me 逻辑。 */
     @GetMapping("/me")
     public CustomerMeDto me(@AuthenticationPrincipal AuthUser user) {
         return authService.getCustomerMe(user);
