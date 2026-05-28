@@ -1,0 +1,20 @@
+-- 预置商品标签（智能点单推荐引擎使用）
+INSERT IGNORE INTO product_tag_definitions (code, name, category, sort_order) VALUES
+('fruit_tea', '果茶', 'category', 10),
+('milk_tea', '奶茶', 'category', 20),
+('pure_tea', '纯茶', 'category', 30),
+('coffee', '咖啡', 'category', 40),
+('snack', '小食', 'category', 50),
+('iced', '冰饮', 'temperature', 10),
+('hot', '热饮', 'temperature', 20),
+('room', '常温', 'temperature', 30),
+('budget', '经济', 'price_tier', 10),
+('standard', '中等', 'price_tier', 20),
+('premium', '高端', 'price_tier', 30),
+('lemon', '柠檬', 'flavor', 10),
+('mango', '芒果', 'flavor', 20),
+('grape', '葡萄', 'flavor', 30),
+('peach', '蜜桃', 'flavor', 40),
+('signature', '招牌', 'feature', 10),
+('new_arrival', '新品', 'feature', 20),
+('low_calorie', '低卡', 'feature', 30);

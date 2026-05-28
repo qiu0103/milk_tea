@@ -55,6 +55,10 @@
     {
       "path": "pages/my-coupons/my-coupons",
       "style": { "navigationBarTitleText": "我的优惠券" }
+    },
+    {
+      "path": "pages/smart-order/smart-order",
+      "style": { "navigationBarTitleText": "智能点单" }
     }
   ],
   "tabBar": {

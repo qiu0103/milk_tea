@@ -42,6 +42,7 @@ public class ProductService {
     private final BranchGateService branchGateService;
     private final BranchCatalogService branchCatalogService;
     private final ProductPrepStore productPrepStore;
+    private final ProductTagService productTagService;
 
     public ProductService(
             ProductRepository productRepository,
@@ -49,7 +50,8 @@ public class ProductService {
             InventoryProperties inventoryProperties,
             BranchGateService branchGateService,
             BranchCatalogService branchCatalogService,
-            ProductPrepStore productPrepStore
+            ProductPrepStore productPrepStore,
+            ProductTagService productTagService
     ) {
         this.productRepository = productRepository;
         this.branchProductRepository = branchProductRepository;
@@ -57,6 +59,7 @@ public class ProductService {
         this.branchGateService = branchGateService;
         this.branchCatalogService = branchCatalogService;
         this.productPrepStore = productPrepStore;
+        this.productTagService = productTagService;
     }
 
     public PageResponse<ProductSummaryDto> listOnShelfForCustomer(
@@ -92,6 +95,7 @@ public class ProductService {
         return toDetailCustomer(p, bp.getInventory(), bp.getDailyInventory());
     }
 
+    @Transactional(readOnly = true)
     public PageResponse<ProductDetailDto> listForAdmin(int page, int size) {
         PageRequest pr = PageRequest.of(normalizePage(page), clampSize(size), Sort.by(Sort.Direction.DESC, "id"));
         Page<Product> result = productRepository.findAll(pr);
@@ -159,6 +163,7 @@ public class ProductService {
         MysqlProductPrepStore.validate(req.prepSeconds());
         p.setPrepSeconds(req.prepSeconds());
         replaceOptionGroups(p, req);
+        productTagService.replaceTagsOnProduct(p, req.tagIds());
     }
 
     private void replaceOptionGroups(Product p, AdminProductRequest req) {
@@ -206,7 +211,8 @@ public class ProductService {
                 p.getDailyInventory(),
                 p.getPrepSeconds(),
                 null,
-                mapOptionGroups(p));
+                mapOptionGroups(p),
+                productTagService.mapTags(p.getTags()));
     }
 
     private ProductDetailDto toDetailCustomer(Product p, int inventory, int dailyInventory) {
@@ -224,7 +230,8 @@ public class ProductService {
                 dailyInventory,
                 p.getPrepSeconds(),
                 inventoryProperties.getLowStockThreshold(),
-                mapOptionGroups(p));
+                mapOptionGroups(p),
+                null);
     }
 
     private List<ProductOptionGroupDto> mapOptionGroups(Product p) {

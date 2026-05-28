@@ -11,7 +11,8 @@ spring:
       max-request-size: 80MB
   datasource:
     # 本地默认 root/空密码；远程库请用环境变量覆盖（见 docs/人工配置说明.md）
-    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://127.0.0.1:3306/milk_tea?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&createDatabaseIfNotExist=true}
+    # zeroDateTimeBehavior：将库中 0000-00-00 读为 null，避免 DataReadException: Zero date value prohibited
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://127.0.0.1:3306/milk_tea?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&createDatabaseIfNotExist=true&zeroDateTimeBehavior=convertToNull}
     username: ${SPRING_DATASOURCE_USERNAME:root}
     password: ${SPRING_DATASOURCE_PASSWORD:}
     driver-class-name: com.mysql.cj.jdbc.Driver
@@ -28,7 +29,8 @@ spring:
     init:
       mode: always
       continue-on-error: true
-      schema-locations: classpath:db/migrate-order-status-to-varchar.sql,classpath:db/migrate-users-points.sql,classpath:db/migrate-user-point.sql,classpath:db/migrate-branch.sql,classpath:db/migrate-seed-products.sql,classpath:db/migrate-branch-daily-top-index.sql,classpath:db/migrate-user-phone.sql,classpath:db/migrate-pickup-estimate.sql
+      schema-locations: classpath:db/migrate-order-status-to-varchar.sql,classpath:db/migrate-users-points.sql,classpath:db/migrate-user-point.sql,classpath:db/migrate-branch.sql,classpath:db/migrate-seed-products.sql,classpath:db/migrate-branch-daily-top-index.sql,classpath:db/migrate-user-phone.sql,classpath:db/migrate-pickup-estimate.sql,classpath:db/migrate-product-tags.sql
+      data-locations: classpath:db/seed-product-tags.sql
   data:
     redis:
       host: ${REDIS_HOST:127.0.0.1}
@@ -112,6 +114,20 @@ milktea:
       key-prefix: "milktea:idem:"
       pay-ttl: 24h
       processing-ttl: 60s
+
+  llm:
+    enabled: ${MILKTEA_LLM_ENABLED:true}
+    provider: deepseek
+    api-key: sk-55e1ceaa84034182914a66641c95bd74
+    base-url: ${MILKTEA_LLM_BASE_URL:https://api.deepseek.com}
+    model: ${MILKTEA_LLM_MODEL:deepseek-chat}
+    timeout-ms: ${MILKTEA_LLM_TIMEOUT_MS:15000}
+    max-candidates: 30
+    temperature: 0.3
+
+  smart-order:
+    rate-limit-per-minute: 10
+    cache-ttl-seconds: 0
 
   pickup:
     product-prep-key: "milktea:product:prep"

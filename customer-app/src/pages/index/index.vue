@@ -11,6 +11,7 @@
         </view>
       </view>
       <view class="store-actions">
+        <text class="smart-link" @click.stop="goSmartOrder">智能点单</text>
         <text class="cart-link" @click.stop="goCart">购物车{{ cartBadge }}</text>
       </view>
     </view>
@@ -144,6 +145,10 @@ function goCart() {
   uni.navigateTo({ url: '/pages/cart/cart' })
 }
 
+function goSmartOrder() {
+  uni.navigateTo({ url: '/pages/smart-order/smart-order' })
+}
+
 function goCheckout() {
   if (!cartLines.value.length) return
   uni.navigateTo({ url: '/pages/checkout/checkout' })
@@ -228,6 +233,12 @@ function goCheckout() {
   align-items: center;
   padding-left: 8rpx;
   border-left: 1rpx solid #f0f0f0;
+}
+.smart-link {
+  font-size: 26rpx;
+  color: #1677ff;
+  font-weight: 500;
+  margin-right: 20rpx;
 }
 .cart-link {
   font-size: 26rpx;

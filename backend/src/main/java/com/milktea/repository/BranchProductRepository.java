@@ -67,4 +67,25 @@ public interface BranchProductRepository extends JpaRepository<BranchProduct, Lo
     Optional<BranchProduct> findByIdAndBranch_Id(Long id, Long branchId);
 
     List<BranchProduct> findByProduct_Id(Long productId);
+
+    /**
+     * 智能点单：加载分店可售且有库存的商品，并预取标签（规格组由 @BatchSize 加载）。
+     */
+    @Query(
+            """
+            SELECT DISTINCT bp FROM BranchProduct bp
+            JOIN FETCH bp.product p
+            LEFT JOIN FETCH p.tags
+            WHERE bp.branch.id = :branchId
+            AND bp.sellableStatus = :sellable
+            AND p.deleted = false
+            AND p.shelfStatus = :shelf
+            AND bp.inventory > 0
+            ORDER BY p.id DESC
+            """
+    )
+    List<BranchProduct> findSellableInStockCatalogForBranch(
+            @Param("branchId") Long branchId,
+            @Param("sellable") BranchSellable sellable,
+            @Param("shelf") ProductShelfStatus shelf);
 }

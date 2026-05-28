@@ -8,6 +8,9 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
@@ -16,7 +19,9 @@ import org.hibernate.annotations.BatchSize;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Entity
 @Table(name = "products")
@@ -65,6 +70,14 @@ public class Product {
     @OneToMany(mappedBy = "product", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("sortOrder ASC, id ASC")
     private List<ProductOptionGroup> optionGroups = new ArrayList<>();
+
+    /** 智能点单用结构化标签（果茶、冰饮、经济等），多对多关联。 */
+    @ManyToMany
+    @JoinTable(
+            name = "product_tags",
+            joinColumns = @JoinColumn(name = "product_id"),
+            inverseJoinColumns = @JoinColumn(name = "tag_id"))
+    private Set<ProductTagDefinition> tags = new HashSet<>();
 
     public Long getId() {
         return id;
@@ -168,5 +181,13 @@ public class Product {
 
     public void setOptionGroups(List<ProductOptionGroup> optionGroups) {
         this.optionGroups = optionGroups;
+    }
+
+    public Set<ProductTagDefinition> getTags() {
+        return tags;
+    }
+
+    public void setTags(Set<ProductTagDefinition> tags) {
+        this.tags = tags;
     }
 }

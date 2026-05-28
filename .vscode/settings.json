@@ -1,0 +1,14 @@
+{
+  "java.configuration.updateBuildConfiguration": "automatic",
+  "java.import.maven.enabled": true,
+  "java.jdt.ls.java.home": "C:\\Users\\qiu\\.jdks\\corretto-21.0.9",
+  "java.compile.nullAnalysis.mode": "disabled",
+  "maven.terminal.useJavaHome": true,
+  "java.configuration.runtimes": [
+    {
+      "name": "JavaSE-21",
+      "path": "C:\\Users\\qiu\\.jdks\\corretto-21.0.9",
+      "default": true
+    }
+  ]
+}

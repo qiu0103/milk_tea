@@ -93,6 +93,19 @@
           <el-input-number v-model="form.prepSeconds" :min="1" :max="3600" :step="30" :precision="0" />
           <span class="prep-hint">秒（1～3600）</span>
         </el-form-item>
+        <el-divider content-position="left">智能点单标签</el-divider>
+        <p class="tag-hint">勾选后用于智能点单推荐匹配，可按需多选；每行仅对应一个分类。</p>
+        <el-form-item v-for="grp in tagGroups" :key="grp.category" :label="grp.label">
+          <el-checkbox-group
+            class="tag-checkbox-group"
+            :model-value="tagIdsInCategory(grp.category)"
+            @update:model-value="(ids) => setTagIdsInCategory(grp.category, ids)"
+          >
+            <el-checkbox v-for="t in grp.tags" :key="t.id" :label="t.id">
+              {{ t.name }}
+            </el-checkbox>
+          </el-checkbox-group>
+        </el-form-item>
         <el-divider content-position="left">规格选项（每栏单选，顾客下单必选）</el-divider>
         <div class="option-toolbar">
           <el-button type="primary" link @click="addOptionGroup">添加规格栏</el-button>
@@ -125,6 +138,15 @@
 import { ref, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api from '../api/client'
+import { fetchProductTags } from '../api/productTags'
+
+const TAG_CATEGORY_LABELS = {
+  category: '品类',
+  temperature: '温度',
+  price_tier: '价位',
+  flavor: '风味',
+  feature: '特色'
+}
 
 const rows = ref([])
 const total = ref(0)
@@ -145,9 +167,54 @@ const form = ref({
   inventory: 0,
   dailyInventory: 0,
   prepSeconds: 180,
-  optionGroups: []
+  optionGroups: [],
+  tagIds: []
 })
+const tagGroups = ref([])
 let editId = null
+
+/** 将标签字典按 category 分组，供表单单选区展示。 */
+function buildTagGroups(tags) {
+  const byCat = {}
+  for (const t of tags || []) {
+    if (!byCat[t.category]) byCat[t.category] = []
+    byCat[t.category].push(t)
+  }
+  return Object.keys(byCat)
+    .sort()
+    .map((category) => ({
+      category,
+      label: TAG_CATEGORY_LABELS[category] || category,
+      tags: byCat[category]
+    }))
+}
+
+async function loadTags() {
+  try {
+    const tags = await fetchProductTags()
+    tagGroups.value = buildTagGroups(tags)
+  } catch (e) {
+    ElMessage.error(e.message || '加载标签失败')
+  }
+}
+
+/** 当前分类下已选中的标签 ID。 */
+function tagIdsInCategory(category) {
+  const allowed = new Set(categoryTagIdList(category))
+  return form.value.tagIds.filter((id) => allowed.has(id))
+}
+
+/** 更新某一分类的选中项，不影响其他分类。 */
+function setTagIdsInCategory(category, selectedInCategory) {
+  const allowed = new Set(categoryTagIdList(category))
+  const others = form.value.tagIds.filter((id) => !allowed.has(id))
+  form.value.tagIds = [...others, ...selectedInCategory]
+}
+
+function categoryTagIdList(category) {
+  const grp = tagGroups.value.find((g) => g.category === category)
+  return grp ? grp.tags.map((t) => t.id) : []
+}
 
 /** 将接口返回的 optionGroups 规整为表单可用的结构，并补齐默认 sortOrder。 */
 function normalizeOptionGroups(raw) {
@@ -275,7 +342,8 @@ function openEdit(row) {
     inventory: Number(row.inventory ?? 0),
     dailyInventory: Number(row.dailyInventory ?? 0),
     prepSeconds: Number(row.prepSeconds ?? 180),
-    optionGroups: normalizeOptionGroups(row.optionGroups)
+    optionGroups: normalizeOptionGroups(row.optionGroups),
+    tagIds: (row.tags || []).map((t) => t.id)
   }
   dialog.value = true
 }
@@ -290,7 +358,8 @@ function resetForm() {
     inventory: 0,
     dailyInventory: 0,
     prepSeconds: 180,
-    optionGroups: []
+    optionGroups: [],
+    tagIds: []
   }
 }
 
@@ -322,7 +391,8 @@ async function save() {
       inventory: form.value.inventory ?? 0,
       dailyInventory: form.value.dailyInventory ?? 0,
       prepSeconds: form.value.prepSeconds ?? 180,
-      optionGroups: buildOptionGroupsPayload()
+      optionGroups: buildOptionGroupsPayload(),
+      tagIds: form.value.tagIds || []
     }
     if (editing.value && editId) {
       await api.put(`/admin/products/${editId}`, body)
@@ -351,7 +421,10 @@ async function remove(row) {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  loadTags()
+  load()
+})
 </script>
 
 <style scoped>
@@ -403,5 +476,19 @@ onMounted(load)
   margin-left: 8px;
   font-size: 12px;
   color: #909399;
+}
+.tag-hint {
+  margin: -4px 0 12px;
+  font-size: 12px;
+  color: #909399;
+  line-height: 1.5;
+}
+.tag-checkbox-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.tag-checkbox-group :deep(.el-checkbox) {
+  margin-right: 0;
 }
 </style>

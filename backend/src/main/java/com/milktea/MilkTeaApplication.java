@@ -1,10 +1,12 @@
 package com.milktea;
 
 import com.milktea.config.BranchSalesRankProperties;
+import com.milktea.config.LlmProperties;
 import com.milktea.config.PickupQueueProperties;
 import com.milktea.config.IdempotencyProperties;
 import com.milktea.config.InventoryProperties;
 import com.milktea.config.OrderProperties;
+import com.milktea.config.SmartOrderProperties;
 import com.milktea.config.SmsProperties;
 import com.milktea.config.UploadProperties;
 import org.springframework.boot.SpringApplication;
@@ -14,7 +16,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 
 @SpringBootApplication
 @EnableScheduling
-@EnableConfigurationProperties({UploadProperties.class, OrderProperties.class, InventoryProperties.class, BranchSalesRankProperties.class, SmsProperties.class, IdempotencyProperties.class, PickupQueueProperties.class})
+@EnableConfigurationProperties({UploadProperties.class, OrderProperties.class, InventoryProperties.class, BranchSalesRankProperties.class, SmsProperties.class, IdempotencyProperties.class, PickupQueueProperties.class, LlmProperties.class, SmartOrderProperties.class})
 public class MilkTeaApplication {
 
     public static void main(String[] args) {
