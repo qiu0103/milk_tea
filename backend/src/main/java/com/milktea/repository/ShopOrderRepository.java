@@ -44,6 +44,33 @@ public interface ShopOrderRepository extends JpaRepository<ShopOrder, Long> {
 
     Optional<ShopOrder> findByIdAndUserId(Long id, Long userId);
 
+    @Query("""
+            SELECT o FROM ShopOrder o
+            LEFT JOIN FETCH o.items
+            LEFT JOIN FETCH o.branch
+            WHERE o.id = :id
+            """)
+    Optional<ShopOrder> findByIdWithDetails(@Param("id") Long id);
+
+    @Query("""
+            SELECT o FROM ShopOrder o
+            LEFT JOIN FETCH o.items
+            LEFT JOIN FETCH o.branch
+            WHERE o.id = :id AND o.userId = :userId
+            """)
+    Optional<ShopOrder> findByIdAndUserIdWithDetails(@Param("id") Long id, @Param("userId") Long userId);
+
+    @Query("""
+            SELECT DISTINCT o FROM ShopOrder o
+            LEFT JOIN FETCH o.items
+            LEFT JOIN FETCH o.branch
+            WHERE o.status = :status AND o.createdAt < :createdBefore
+            """)
+    List<ShopOrder> findAllByStatusAndCreatedAtBeforeWithDetails(
+            @Param("status") OrderStatus status,
+            @Param("createdBefore") Instant createdBefore
+    );
+
     Optional<ShopOrder> findByOrderNo(String orderNo);
 
     Page<ShopOrder> findAllByOrderByCreatedAtDesc(Pageable pageable);

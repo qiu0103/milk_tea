@@ -3,7 +3,6 @@ package com.milktea.service.pickup;
 import com.milktea.domain.OrderItem;
 import com.milktea.domain.ShopOrder;
 import com.milktea.repository.ShopOrderRepository;
-import org.hibernate.Hibernate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -61,10 +60,8 @@ public class PickupEstimateService {
      * 独立短事务，供 payCore commit 后调用；若已存在预估则跳过（幂等，避免重复入队）。
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void applyAfterPayment(ShopOrder order) {
-        ShopOrder fresh = shopOrderRepository.findById(order.getId()).orElseThrow();
-        Hibernate.initialize(fresh.getItems());
-        Hibernate.initialize(fresh.getBranch());
+    public void applyAfterPayment(long orderId) {
+        ShopOrder fresh = shopOrderRepository.findByIdWithDetails(orderId).orElseThrow();
         if (fresh.getPaidAt() == null || fresh.getBranch() == null) {
             return;
         }
@@ -88,8 +85,6 @@ public class PickupEstimateService {
         if (rows == 0) {
             return;
         }
-        order.setPrepSecondsTotal(prepTotal);
-        order.setEstimatedPickupAt(estimated);
     }
 
     /** 确认已取餐或支付后退单时，从网点制作队列中移除该订单。 */

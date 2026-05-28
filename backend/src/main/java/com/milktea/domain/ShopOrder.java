@@ -17,6 +17,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.BatchSize;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -73,6 +74,7 @@ public class ShopOrder {
     @Column(name = "cancel_reason", length = 48, columnDefinition = "VARCHAR(48)")
     private OrderCancelReason cancelReason;
 
+    @BatchSize(size = 32)
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @OrderBy("id ASC")
     private List<OrderItem> items = new ArrayList<>();

@@ -26,7 +26,9 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
 
     Optional<Product> findByIdAndDeletedFalse(Long id);
 
-    @Modifying(clearAutomatically = true)
+    Optional<Product> findFirstByNameAndDeletedFalse(String name);
+
+    List<Product> findByDeletedFalse();
     @Query(
             """
             UPDATE Product p SET p.inventory = p.inventory - :qty, p.updatedAt = :now

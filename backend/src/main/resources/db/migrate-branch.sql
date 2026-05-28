@@ -20,12 +20,15 @@ SET c.branch_id = 1
 WHERE b.id IS NULL;
 
 INSERT INTO branch_products (branch_id, product_id, inventory, daily_inventory, sellable_status, created_at, updated_at)
-SELECT 1 AS branch_id,
+SELECT b.id AS branch_id,
        p.id,
        p.inventory,
        p.daily_inventory,
        'ONLINE',
        CURRENT_TIMESTAMP(6),
        CURRENT_TIMESTAMP(6)
-FROM products p
-WHERE NOT EXISTS (SELECT 1 FROM branch_products bp WHERE bp.branch_id = 1 AND bp.product_id = p.id);
+FROM branches b
+CROSS JOIN products p
+WHERE b.deleted = 0
+  AND p.is_deleted = 0
+  AND NOT EXISTS (SELECT 1 FROM branch_products bp WHERE bp.branch_id = b.id AND bp.product_id = p.id);

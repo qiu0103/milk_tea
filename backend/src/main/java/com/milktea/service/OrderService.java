@@ -208,17 +208,17 @@ public class OrderService {
 
     /** 支付成功后补写预估取餐时刻（幂等入口，供订单导入等非 payCore 路径）。 */
     private void ensurePickupEstimate(Long orderId) {
-        ShopOrder order = shopOrderRepository.findById(orderId)
-                .orElseThrow(() -> ApiException.notFound("订单不存在"));
-        pickupEstimateService.applyAfterPayment(order);
+        if (!shopOrderRepository.existsById(orderId)) {
+            throw ApiException.notFound("订单不存在");
+        }
+        pickupEstimateService.applyAfterPayment(orderId);
     }
 
     /** 事务 commit 后异步写入预估取餐时刻，缩短 payCore 主事务。 */
-    private void schedulePickupEstimateAfterPayment(ShopOrder order) {
-        long orderId = order.getId();
+    private void schedulePickupEstimateAfterPayment(long orderId) {
         afterCommit(() -> {
             try {
-                pickupEstimateService.applyAfterPayment(order);
+                pickupEstimateService.applyAfterPayment(orderId);
             } catch (Exception ex) {
                 log.warn("Pickup estimate after commit failed: orderId={}", orderId, ex);
             }
@@ -227,7 +227,7 @@ public class OrderService {
 
     /** 事务提交后从 Redis 制作队列出队（确认已取餐 / 支付后退单）。 */
     private void notifyPickupDequeue(Long orderId) {
-        afterCommit(() -> shopOrderRepository.findById(orderId).ifPresent(o -> {
+        afterCommit(() -> shopOrderRepository.findByIdWithDetails(orderId).ifPresent(o -> {
             if (o.getBranch() != null) {
                 pickupEstimateService.dequeueAfterStatusChange(o.getBranch().getId(), orderId);
             }
@@ -292,7 +292,7 @@ public class OrderService {
 
         Instant now = Instant.now();
         for (Long oid : pendingOrderIds) {
-            ShopOrder o = shopOrderRepository.findByIdAndUserId(oid, user.id())
+            ShopOrder o = shopOrderRepository.findByIdAndUserIdWithDetails(oid, user.id())
                     .orElseThrow(() -> ApiException.forbidden("不可操作他人订单"));
             if (o.getStatus() == OrderStatus.PENDING_PAYMENT) {
                 productInventoryService.releaseForOrderLines(o.getBranch().getId(), o.getItems());
@@ -482,7 +482,7 @@ public class OrderService {
         return mapPage(result);
     }
     public OrderDetailDto getOrder(AuthUser viewer, Long orderId) {
-        ShopOrder order = shopOrderRepository.findById(orderId)
+        ShopOrder order = shopOrderRepository.findByIdWithDetails(orderId)
                 .orElseThrow(() -> ApiException.notFound("订单不存在"));
         if (AdminRoles.isHeadquarters(viewer.role())) {
             return toDetail(order);
@@ -508,13 +508,13 @@ public class OrderService {
         if (user.role() != Role.CUSTOMER) {
             throw ApiException.forbidden("仅顾客可支付");
         }
-        ShopOrder order = shopOrderRepository.findByIdAndUserId(orderId, user.id())
+        ShopOrder order = shopOrderRepository.findByIdAndUserIdWithDetails(orderId, user.id())
                 .orElseThrow(() -> ApiException.forbidden("不可操作他人订单"));
 
         //判断是否把订单放入队列了
         if (OrderStatuses.isInPrepQueue(order.getStatus())) {
             markCartItemsPaidForOrder(orderId);
-            schedulePickupEstimateAfterPayment(order);
+            schedulePickupEstimateAfterPayment(orderId);
             return new PayResultDto(order.getId(), order.getOrderNo(), order.getStatus().name(), true);
         }
         if (order.getStatus() != OrderStatus.PENDING_PAYMENT) {
@@ -535,11 +535,11 @@ public class OrderService {
                 now
         );
         if (rows == 0) {
-            ShopOrder fresh = shopOrderRepository.findByIdAndUserId(orderId, user.id())
+            ShopOrder fresh = shopOrderRepository.findByIdAndUserIdWithDetails(orderId, user.id())
                     .orElseThrow(() -> ApiException.forbidden("不可操作他人订单"));
             if (OrderStatuses.isInPrepQueue(fresh.getStatus())) {
                 markCartItemsPaidForOrder(orderId);
-                schedulePickupEstimateAfterPayment(fresh);
+                schedulePickupEstimateAfterPayment(orderId);
                 return new PayResultDto(fresh.getId(), fresh.getOrderNo(), fresh.getStatus().name(), true);
             }
             throw ApiException.conflict("订单状态不可支付");
@@ -552,7 +552,7 @@ public class OrderService {
         adjustUserPointsOrThrow(order.getUserId(), earned, order.getOrderNo());
 
         //取餐预估时间
-        schedulePickupEstimateAfterPayment(order);
+        schedulePickupEstimateAfterPayment(orderId);
 
         //销量排行榜
         notifyRankPaid(orderId);
@@ -569,7 +569,7 @@ public class OrderService {
                 && (!AdminRoles.isBranch(viewer.role()) || viewer.branchId() == null)) {
             throw ApiException.forbidden("无权限");
         }
-        ShopOrder existing = shopOrderRepository.findById(orderId)
+        ShopOrder existing = shopOrderRepository.findByIdWithDetails(orderId)
                 .orElseThrow(() -> ApiException.notFound("订单不存在"));
         if (existing.getStatus() == OrderStatus.PICKED_UP) {
             return toDetail(existing);
@@ -601,7 +601,7 @@ public class OrderService {
         if (user.role() != Role.CUSTOMER) {
             throw ApiException.forbidden("仅顾客可退单");
         }
-        ShopOrder order = shopOrderRepository.findByIdAndUserId(orderId, user.id())
+        ShopOrder order = shopOrderRepository.findByIdAndUserIdWithDetails(orderId, user.id())
                 .orElseThrow(() -> ApiException.forbidden("不可操作他人订单"));
         if (order.getStatus() == OrderStatus.USER_CANCELLED_AFTER_PAY) {
             return toDetail(order);
@@ -633,7 +633,7 @@ public class OrderService {
                 now
         );
         if (rows == 0) {
-            ShopOrder fresh = shopOrderRepository.findByIdAndUserId(orderId, user.id())
+            ShopOrder fresh = shopOrderRepository.findByIdAndUserIdWithDetails(orderId, user.id())
                     .orElseThrow(() -> ApiException.forbidden("不可操作他人订单"));
             if (fresh.getStatus() == OrderStatus.USER_CANCELLED_AFTER_PAY) {
                 return toDetail(fresh);
@@ -645,7 +645,7 @@ public class OrderService {
         revertPaidCartItemsAfterUserCancelledPaidOrder(orderId);
         notifyRankCancelledAfterPay(orderId);
         notifyPickupDequeue(orderId);
-        ShopOrder result = shopOrderRepository.findByIdAndUserId(orderId, user.id())
+        ShopOrder result = shopOrderRepository.findByIdAndUserIdWithDetails(orderId, user.id())
                 .orElseThrow(() -> ApiException.forbidden("不可操作他人订单"));
         return toDetail(result);
     }
@@ -664,7 +664,7 @@ public class OrderService {
      */
     @Transactional
     public void cancelPendingPaymentOrdersCreatedBefore(Instant createdBefore) {
-        List<ShopOrder> stale = shopOrderRepository.findAllByStatusAndCreatedAtBefore(
+        List<ShopOrder> stale = shopOrderRepository.findAllByStatusAndCreatedAtBeforeWithDetails(
                 OrderStatus.PENDING_PAYMENT, createdBefore);
         if (stale.isEmpty()) {
             return;
@@ -789,6 +789,10 @@ public class OrderService {
 
     /** 顾客端/管理端展示用：填充预估取餐时刻、已取餐时刻及剩余等待分钟数。 */
     private OrderDetailDto toDetail(ShopOrder o) {
+        Hibernate.initialize(o.getItems());
+        if (o.getBranch() != null) {
+            Hibernate.initialize(o.getBranch());
+        }
         var items = o.getItems().stream()
                 .map(this::toItemDto)
                 .toList();

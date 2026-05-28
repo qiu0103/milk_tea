@@ -116,7 +116,7 @@ async function load(reset) {
     const p = reset ? 0 : page.value
     const bid = getBranchId()
     const data = await request({
-      url: `/products?page=${p}&size=10&branchId=${encodeURIComponent(bid)}`
+      url: `/products?page=${p}&size=50&branchId=${encodeURIComponent(bid)}`
     })
     if (reset) {
       list.value = data.content

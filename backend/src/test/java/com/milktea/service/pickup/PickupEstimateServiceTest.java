@@ -11,7 +11,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -44,9 +43,9 @@ class PickupEstimateServiceTest {
     @Test
     void applyAfterPayment_skipsWhenEstimateAlreadySet() {
         ShopOrder order = preparingOrder(1L, 120, Instant.now().plusSeconds(300));
-        when(shopOrderRepository.findById(1L)).thenReturn(Optional.of(order));
+        when(shopOrderRepository.findByIdWithDetails(1L)).thenReturn(Optional.of(order));
 
-        service.applyAfterPayment(order);
+        service.applyAfterPayment(1L);
 
         verify(pickupQueueStore, never()).enqueueAndGetWaitSeconds(anyLong(), anyLong(), anyInt(), any());
         verify(shopOrderRepository, never()).updatePickupEstimate(anyLong(), anyInt(), any(), any());
@@ -56,11 +55,11 @@ class PickupEstimateServiceTest {
     void applyAfterPayment_usesPersistedPrepTotalWithoutBatchRead() {
         ShopOrder order = preparingOrder(1L, 120, null);
         order.setPrepSecondsTotal(180);
-        when(shopOrderRepository.findById(1L)).thenReturn(Optional.of(order));
+        when(shopOrderRepository.findByIdWithDetails(1L)).thenReturn(Optional.of(order));
         when(pickupQueueStore.enqueueAndGetWaitSeconds(eq(10L), eq(1L), eq(180), any())).thenReturn(60L);
         when(shopOrderRepository.updatePickupEstimate(eq(1L), eq(180), any(), any())).thenReturn(1);
 
-        service.applyAfterPayment(order);
+        service.applyAfterPayment(1L);
 
         verify(productPrepStore, never()).getPrepSecondsBatch(any());
         verify(pickupQueueStore).enqueueAndGetWaitSeconds(eq(10L), eq(1L), eq(180), any());
@@ -74,12 +73,12 @@ class PickupEstimateServiceTest {
         item.setProductId(5L);
         item.setQuantity(2);
         order.getItems().add(item);
-        when(shopOrderRepository.findById(1L)).thenReturn(Optional.of(order));
+        when(shopOrderRepository.findByIdWithDetails(1L)).thenReturn(Optional.of(order));
         when(productPrepStore.getPrepSecondsBatch(Set.of(5L))).thenReturn(Map.of(5L, 90));
         when(pickupQueueStore.enqueueAndGetWaitSeconds(eq(10L), eq(1L), eq(180), any())).thenReturn(0L);
         when(shopOrderRepository.updatePickupEstimate(eq(1L), eq(180), any(), any())).thenReturn(1);
 
-        service.applyAfterPayment(order);
+        service.applyAfterPayment(1L);
 
         verify(productPrepStore).getPrepSecondsBatch(Set.of(5L));
     }
@@ -88,11 +87,11 @@ class PickupEstimateServiceTest {
     void applyAfterPayment_enqueuesThenReturnsWhenDbUpdateConflict() {
         ShopOrder order = preparingOrder(1L, 120, null);
         order.setPrepSecondsTotal(120);
-        when(shopOrderRepository.findById(1L)).thenReturn(Optional.of(order));
+        when(shopOrderRepository.findByIdWithDetails(1L)).thenReturn(Optional.of(order));
         when(pickupQueueStore.enqueueAndGetWaitSeconds(anyLong(), anyLong(), anyInt(), any())).thenReturn(0L);
         when(shopOrderRepository.updatePickupEstimate(anyLong(), anyInt(), any(), any())).thenReturn(0);
 
-        service.applyAfterPayment(order);
+        service.applyAfterPayment(1L);
 
         verify(pickupQueueStore).enqueueAndGetWaitSeconds(anyLong(), anyLong(), anyInt(), any());
     }
