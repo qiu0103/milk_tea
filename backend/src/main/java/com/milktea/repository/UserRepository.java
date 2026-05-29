@@ -21,12 +21,5 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     boolean existsByUsername(String username);
 
-    Optional<User> findByPhone(String phone);
-
-    boolean existsByPhone(String phone);
-
-    @Query("SELECT u FROM User u LEFT JOIN FETCH u.branch WHERE u.phone = :phone")
-    Optional<User> findFetchedForLoginByPhone(@Param("phone") String phone);
-
     Optional<User> findFirstByRoleAndBranch_Id(Role role, Long branchId);
 }

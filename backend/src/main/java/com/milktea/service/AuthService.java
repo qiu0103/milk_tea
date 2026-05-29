@@ -53,7 +53,7 @@ public class AuthService {
         User u = userRepository.findFetchedForLogin(req.username())
                 .orElseThrow(() -> ApiException.badRequest("用户名或密码错误"));
         if (u.getPasswordHash() == null) {
-            throw ApiException.badRequest("请先使用验证码登录或设置密码");
+            throw ApiException.badRequest("请先设置密码");
         }
         if (!passwordEncoder.matches(req.password(), u.getPasswordHash())) {
             throw ApiException.badRequest("用户名或密码错误");
