@@ -57,7 +57,7 @@ public class PickupEstimateService {
 
     /**
      * 支付成功后入队并写入 {@code prep_seconds_total}、{@code estimated_pickup_at}。
-     * 独立短事务，供 payCore commit 后调用；若已存在预估则跳过（幂等，避免重复入队）。
+     * 独立短事务，供 pay commit 后调用；若已存在预估则跳过（幂等，避免重复入队）。
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void applyAfterPayment(long orderId) {

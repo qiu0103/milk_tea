@@ -1,7 +1,6 @@
 package com.milktea.web;
 
 import com.milktea.security.AuthUser;
-import com.milktea.service.OrderPayIdempotencyService;
 import com.milktea.service.OrderService;
 import com.milktea.web.dto.CreateOrderRequest;
 import com.milktea.web.dto.OrderDetailDto;
@@ -27,14 +26,9 @@ import org.springframework.web.bind.annotation.RestController;
 public class CustomerOrderController {
 
     private final OrderService orderService;
-    private final OrderPayIdempotencyService orderPayIdempotencyService;
 
-    public CustomerOrderController(
-            OrderService orderService,
-            OrderPayIdempotencyService orderPayIdempotencyService
-    ) {
+    public CustomerOrderController(OrderService orderService) {
         this.orderService = orderService;
-        this.orderPayIdempotencyService = orderPayIdempotencyService;
     }
 
     @PostMapping
@@ -82,7 +76,7 @@ public class CustomerOrderController {
 
     @PostMapping("/{id:\\d+}/pay")
     public PayResultDto pay(@AuthenticationPrincipal AuthUser user, @PathVariable Long id) {
-        return orderPayIdempotencyService.pay(user, id);
+        return orderService.pay(user, id);
     }
 
     /** 支付完成后在服务端配置的时限内退单（模拟退款即时到账） */

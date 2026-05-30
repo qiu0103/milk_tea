@@ -21,9 +21,6 @@ spring:
 milktea:
   jwt:
     secret: "01234567890123456789012345678901"
-  idempotency:
-    redis:
-      enabled: false
   report:
     redis:
       enabled: false

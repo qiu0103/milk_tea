@@ -211,7 +211,7 @@ public class OrderService {
         afterCommit(() -> rankRedisWriter.ifAvailable(w -> w.applyCancelledAfterPay(orderId)));
     }
 
-    /** 支付成功后补写预估取餐时刻（幂等入口，供订单导入等非 payCore 路径）。 */
+    /** 支付成功后补写预估取餐时刻（幂等入口，供订单导入等非 pay 路径）。 */
     private void ensurePickupEstimate(Long orderId) {
         if (!shopOrderRepository.existsById(orderId)) {
             throw ApiException.notFound("订单不存在");
@@ -219,7 +219,7 @@ public class OrderService {
         pickupEstimateService.applyAfterPayment(orderId);
     }
 
-    /** 事务 commit 后异步写入预估取餐时刻，缩短 payCore 主事务。 */
+    /** 事务 commit 后异步写入预估取餐时刻，缩短 pay 主事务。 */
     private void schedulePickupEstimateAfterPayment(long orderId) {
         afterCommit(() -> {
             try {
@@ -509,7 +509,7 @@ public class OrderService {
     }
 
     @Transactional
-    public PayResultDto payCore(AuthUser user, Long orderId) {
+    public PayResultDto pay(AuthUser user, Long orderId) {
         if (user.role() != Role.CUSTOMER) {
             throw ApiException.forbidden("仅顾客可支付");
         }

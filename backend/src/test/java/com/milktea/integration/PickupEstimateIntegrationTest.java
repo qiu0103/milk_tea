@@ -150,7 +150,7 @@ class PickupEstimateIntegrationTest {
     @Test
     void singleOrderPay_estimateEqualsPaidAtPlusPrepSeconds() {
         long orderId = createOrder(1);
-        orderService.payCore(customerAuth, orderId);
+        orderService.pay(customerAuth, orderId);
 
         ShopOrder order = shopOrderRepository.findById(orderId).orElseThrow();
         assertEquals(OrderStatus.PREPARING, order.getStatus());
@@ -165,12 +165,12 @@ class PickupEstimateIntegrationTest {
     @Test
     void sequentialOrders_secondOrderWaitsForFirst() throws InterruptedException {
         long firstId = createOrder(1);
-        orderService.payCore(customerAuth, firstId);
+        orderService.pay(customerAuth, firstId);
         ShopOrder first = shopOrderRepository.findById(firstId).orElseThrow();
 
         Thread.sleep(5);
         long secondId = createOrder(2);
-        orderService.payCore(customerAuth, secondId);
+        orderService.pay(customerAuth, secondId);
         ShopOrder second = shopOrderRepository.findById(secondId).orElseThrow();
 
         assertEquals(PREP_SECONDS, first.getPrepSecondsTotal());
@@ -183,11 +183,11 @@ class PickupEstimateIntegrationTest {
     @Test
     void afterPickup_thirdOrderDoesNotWaitForCompletedOrder() throws InterruptedException {
         long firstId = createOrder(1);
-        orderService.payCore(customerAuth, firstId);
+        orderService.pay(customerAuth, firstId);
 
         Thread.sleep(5);
         long secondId = createOrder(1);
-        orderService.payCore(customerAuth, secondId);
+        orderService.pay(customerAuth, secondId);
 
         orderService.markPickedUp(branchAdminAuth, firstId);
         ShopOrder first = shopOrderRepository.findById(firstId).orElseThrow();
@@ -195,7 +195,7 @@ class PickupEstimateIntegrationTest {
 
         Thread.sleep(5);
         long thirdId = createOrder(1);
-        orderService.payCore(customerAuth, thirdId);
+        orderService.pay(customerAuth, thirdId);
         ShopOrder third = shopOrderRepository.findById(thirdId).orElseThrow();
 
         Instant thirdExpected = third.getPaidAt().plusSeconds(PREP_SECONDS + PREP_SECONDS);
@@ -205,7 +205,7 @@ class PickupEstimateIntegrationTest {
     @Test
     void orderDetail_exposesEstimatedPickupAndWaitMinutes() {
         long orderId = createOrder(1);
-        orderService.payCore(customerAuth, orderId);
+        orderService.pay(customerAuth, orderId);
 
         var detail = orderService.getOrder(customerAuth, orderId);
         assertNotNull(detail.estimatedPickupAt());
@@ -217,7 +217,7 @@ class PickupEstimateIntegrationTest {
     @Test
     void hqAdmin_canMarkPickedUp() {
         long orderId = createOrder(1);
-        orderService.payCore(customerAuth, orderId);
+        orderService.pay(customerAuth, orderId);
 
         orderService.markPickedUp(hqAdminAuth, orderId);
 
@@ -229,7 +229,7 @@ class PickupEstimateIntegrationTest {
     @Test
     void pickedUpOrder_hasNoEstimatedWait() throws InterruptedException {
         long orderId = createOrder(1);
-        orderService.payCore(customerAuth, orderId);
+        orderService.pay(customerAuth, orderId);
         orderService.markPickedUp(branchAdminAuth, orderId);
 
         var detail = orderService.getOrder(customerAuth, orderId);

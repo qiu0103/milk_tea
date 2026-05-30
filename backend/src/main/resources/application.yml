@@ -90,13 +90,6 @@ milktea:
       reconcile-cron: "0 30 2 * * *"
       reconcile-zone: Asia/Shanghai
 
-  idempotency:
-    redis:
-      enabled: ${MILKTEA_IDEMPOTENCY_REDIS_ENABLED:true}
-      key-prefix: "milktea:idem:"
-      pay-ttl: 24h
-      processing-ttl: 60s
-
   llm:
     enabled: ${MILKTEA_LLM_ENABLED:true}
     provider: deepseek
@@ -140,15 +133,6 @@ spring:
   config:
     activate:
       on-property: milktea.report.redis.enabled=true
-  autoconfigure:
-    exclude: []
-
----
-# milktea.idempotency.redis.enabled=true 时取消排除 Redis 自动配置（支付幂等）
-spring:
-  config:
-    activate:
-      on-property: milktea.idempotency.redis.enabled=true
   autoconfigure:
     exclude: []
 
