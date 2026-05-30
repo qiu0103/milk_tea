@@ -110,4 +110,15 @@ public class RedisPickupQueueStore implements PickupQueueStore {
             log.warn("Redis pickup dequeue failed for order {}: {}", orderId, ex.getMessage());
         }
     }
+
+    /** 批量出队：逐单复用 Lua 出队脚本，与 {@link #dequeue} 行为一致。 */
+    @Override
+    public void dequeueBatch(long branchId, List<Long> orderIds) {
+        if (orderIds == null || orderIds.isEmpty()) {
+            return;
+        }
+        for (Long orderId : orderIds) {
+            dequeue(branchId, orderId);
+        }
+    }
 }

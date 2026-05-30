@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.milktea.config.OrderProperties;
+import com.milktea.config.PickupQueueProperties;
 import com.milktea.domain.Branch;
 import com.milktea.domain.CartItem;
 import com.milktea.domain.CartItemStatus;
@@ -29,6 +30,7 @@ import com.milktea.service.pickup.PickupEstimateService;
 import com.milktea.service.rank.BranchSalesRankRedisWriter;
 import com.milktea.security.AdminRoles;
 import com.milktea.security.AuthUser;
+import com.milktea.web.dto.BranchOrderIdDto;
 import com.milktea.web.dto.CreateOrderLineRequest;
 import com.milktea.web.dto.CreateOrderRequest;
 import com.milktea.web.dto.OptionSnapshotEntry;
@@ -142,6 +144,7 @@ public class OrderService {
     private final ObjectProvider<BranchSalesRankRedisWriter> rankRedisWriter;
     private final PickupEstimateService pickupEstimateService;
     private final OrderNoGenerator orderNoGenerator;
+    private final PickupQueueProperties pickupQueueProperties;
 
     public OrderService(
             ShopOrderRepository shopOrderRepository,
@@ -159,7 +162,8 @@ public class OrderService {
             UserPointService userPointService,
             ObjectProvider<BranchSalesRankRedisWriter> rankRedisWriter,
             PickupEstimateService pickupEstimateService,
-            OrderNoGenerator orderNoGenerator
+            OrderNoGenerator orderNoGenerator,
+            PickupQueueProperties pickupQueueProperties
     ) {
         this.shopOrderRepository = shopOrderRepository;
         this.cartItemRepository = cartItemRepository;
@@ -183,6 +187,7 @@ public class OrderService {
         this.rankRedisWriter = rankRedisWriter;
         this.pickupEstimateService = pickupEstimateService;
         this.orderNoGenerator = orderNoGenerator;
+        this.pickupQueueProperties = pickupQueueProperties;
     }
 
     private void afterCommit(Runnable action) {
@@ -591,6 +596,55 @@ public class OrderService {
         }
         notifyPickupDequeue(orderId);
         return getOrder(viewer, orderId);
+    }
+
+    /**
+     * 批量自动取餐：将预估取餐时间已超时但仍未取餐的订单自动标记为已取餐。
+     * <p>
+     * 执行流程：
+     * 1. 计算截止时间（当前时间 - 宽限期）
+     * 2. 分页查询满足条件的订单（PREPARING 状态且 estimatedPickupAt 已超时）
+     * 3. 逐个执行条件更新（复用 markPickedUpIfPreparing 保证幂等性）
+     * 4. 事务提交后从 Redis 制作队列出队
+     * 5. 记录执行日志
+     *
+     * @param gracePeriod 超时宽限期（默认 5 分钟）
+     * @return 本次实际更新的订单数（已由其他操作标记为 PICKED_UP 的订单不计入）
+     */
+    @Transactional
+    public int autoPickupExpiredOrders(Duration gracePeriod) {
+        Instant cutoffTime = Instant.now().minus(gracePeriod);
+
+        List<BranchOrderIdDto> orders = shopOrderRepository.findAutoPickupableOrderIds(
+                cutoffTime,
+                PageRequest.of(0, pickupQueueProperties.getAutoPickupBatchSize())
+        );
+
+        if (orders.isEmpty()) {
+            return 0;
+        }
+
+        Instant now = Instant.now();
+        int updatedCount = 0;
+
+        for (BranchOrderIdDto orderInfo : orders) {
+            int rows = shopOrderRepository.markPickedUpIfPreparing(
+                    orderInfo.orderId(),
+                    orderInfo.branchId(),
+                    OrderStatus.PICKED_UP,
+                    OrderStatus.PREPARING,
+                    now
+            );
+            if (rows > 0) {
+                notifyPickupDequeue(orderInfo.orderId());
+                updatedCount++;
+            }
+        }
+
+        log.info("Auto-pickup executed: {} orders queried, {} actually updated",
+                orders.size(), updatedCount);
+
+        return updatedCount;
     }
 
     /**

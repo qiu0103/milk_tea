@@ -119,6 +119,14 @@ milktea:
     reconcile-enabled: true
     reconcile-cron: "0 15 3 * * *"
     reconcile-zone: Asia/Shanghai
+    # 自动确认已取餐：超过预估取餐时间多少分钟后触发（ISO-8601 时长格式，默认 5 分钟）
+    auto-pickup-grace-period: PT5M
+    # 自动取餐定时任务扫描间隔（毫秒，默认每分钟）
+    auto-pickup-task-interval-ms: 60000
+    # 自动取餐定时任务首次启动延迟（毫秒，默认 1 分钟）
+    auto-pickup-initial-delay-ms: 60000
+    # 自动取餐每批最大处理条数，防止锁超时
+    auto-pickup-batch-size: 100
 
 springdoc:
   api-docs:

@@ -3,6 +3,7 @@ package com.milktea.repository;
 import com.milktea.domain.OrderCancelReason;
 import com.milktea.domain.OrderStatus;
 import com.milktea.domain.ShopOrder;
+import com.milktea.web.dto.BranchOrderIdDto;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -226,5 +227,27 @@ public interface ShopOrderRepository extends JpaRepository<ShopOrder, Long> {
     List<Object[]> findBranchSalesAggregatesInRange(
             @Param("rangeStart") Instant rangeStart,
             @Param("rangeEnd") Instant rangeEnd
+    );
+
+    /**
+     * 查询可自动取餐的订单（轻量查询，仅返回 orderId 和 branchId）。
+     * 条件：status = PREPARING AND estimatedPickupAt IS NOT NULL AND estimatedPickupAt < cutoffTime
+     * 按 estimatedPickupAt ASC 排序，优先处理超时更久的订单。
+     *
+     * @param cutoffTime 当前时间减去宽限期的时间点
+     * @param pageable 分页查询，限制每批处理数量
+     * @return 订单 ID 与网点 ID 的轻量 DTO 列表
+     */
+    @Query("""
+            SELECT new com.milktea.web.dto.BranchOrderIdDto(o.id, o.branch.id)
+            FROM ShopOrder o
+            WHERE o.status = 'PREPARING'
+            AND o.estimatedPickupAt IS NOT NULL
+            AND o.estimatedPickupAt < :cutoffTime
+            ORDER BY o.estimatedPickupAt ASC
+            """)
+    List<BranchOrderIdDto> findAutoPickupableOrderIds(
+            @Param("cutoffTime") Instant cutoffTime,
+            Pageable pageable
     );
 }
