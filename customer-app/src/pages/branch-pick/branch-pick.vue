@@ -11,7 +11,7 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
-import { request } from '../../utils/request'
+import { request, showApiError } from '../../utils/request'
 import { setBranch } from '../../utils/branch'
 
 const branches = ref([])
@@ -26,7 +26,7 @@ onMounted(async () => {
   try {
     branches.value = await request({ url: '/branches' })
   } catch (e) {
-    uni.showToast({ title: e.message || '加载失败', icon: 'none' })
+    showApiError(e, '加载失败')
     branches.value = []
   } finally {
     loading.value = false

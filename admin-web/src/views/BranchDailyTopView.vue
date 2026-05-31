@@ -39,7 +39,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
-import api from '../api/client'
+import api, { reportApiError } from '../api/client'
 
 function todayShanghai() {
   return new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' })
@@ -141,7 +141,7 @@ async function load() {
       periodLabel.value = ''
     }
   } catch (e) {
-    ElMessage.error(e.message)
+    reportApiError(e)
     items.value = []
     periodLabel.value = ''
   } finally {

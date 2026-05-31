@@ -18,7 +18,8 @@
 <script setup>
 import { ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import { request } from '../../utils/request'
+import { request, showApiError } from '../../utils/request'
+import { formatOrderListItem } from '../../utils/datetime'
 
 const list = ref([])
 const loading = ref(false)
@@ -33,9 +34,9 @@ onShow(async () => {
     const data = await request({
       url: '/orders?page=0&size=50'
     })
-    list.value = data.content
+    list.value = (data.content || []).map(formatOrderListItem)
   } catch (e) {
-    uni.showToast({ title: e.message || '加载失败', icon: 'none' })
+    showApiError(e, '加载失败')
   } finally {
     loading.value = false
   }

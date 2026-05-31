@@ -27,7 +27,9 @@
         </template>
       </el-table-column>
       <el-table-column prop="totalAmount" label="金额" width="100" />
-      <el-table-column prop="createdAt" label="创建时间" min-width="180" />
+      <el-table-column label="创建时间" min-width="160">
+        <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
+      </el-table-column>
     </el-table>
     <el-pagination
       class="pager"
@@ -44,10 +46,10 @@
         <p><b>订单号</b> {{ detail.orderNo }}</p>
         <p><b>状态</b> {{ adminStatusLabel(detail.status) }}</p>
         <p v-if="detail.branchName"><b>网点</b> {{ detail.branchName }}</p>
-        <p><b>创建</b> {{ detail.createdAt }}</p>
-        <p v-if="detail.paidAt"><b>支付时间</b> {{ detail.paidAt }}</p>
-        <p v-if="detail.estimatedPickupAt"><b>预估取餐</b> {{ detail.estimatedPickupAt }}</p>
-        <p v-if="detail.pickedUpAt"><b>取餐时间</b> {{ detail.pickedUpAt }}</p>
+        <p><b>创建</b> {{ formatDateTime(detail.createdAt) }}</p>
+        <p v-if="detail.paidAt"><b>支付时间</b> {{ formatDateTime(detail.paidAt) }}</p>
+        <p v-if="detail.estimatedPickupAt"><b>预估取餐</b> {{ formatDateTime(detail.estimatedPickupAt) }}</p>
+        <p v-if="detail.pickedUpAt"><b>取餐时间</b> {{ formatDateTime(detail.pickedUpAt) }}</p>
         <el-button
           v-if="isPreparing(detail.status)"
           type="primary"
@@ -98,7 +100,7 @@
       </el-upload>
       <div v-if="importResult" class="import-result">
         <p>成功 {{ importResult.successCount }} 笔，失败 {{ importResult.failCount }} 笔。</p>
-        <p v-if="importResult.completedAt" class="import-completed-at">完成时间：{{ importResult.completedAt }}</p>
+        <p v-if="importResult.completedAt" class="import-completed-at">完成时间：{{ formatDateTime(importResult.completedAt) }}</p>
         <el-table v-if="importResult.errors.length" :data="importResult.errors" border size="small" max-height="240">
           <el-table-column prop="row" label="首行号" width="90" />
           <el-table-column prop="message" label="原因" />
@@ -116,7 +118,8 @@
 <script setup>
 import { ref, onMounted, computed } from 'vue'
 import { ElMessage } from 'element-plus'
-import api from '../api/client'
+import api, { reportApiError } from '../api/client'
+import { formatDateTime } from '../utils/datetime'
 import { useAuthStore } from '../stores/auth'
 
 const auth = useAuthStore()
@@ -187,7 +190,7 @@ async function downloadTemplate() {
     a.click()
     URL.revokeObjectURL(url)
   } catch (e) {
-    ElMessage.error(e.message)
+    reportApiError(e)
   }
 }
 
@@ -246,7 +249,7 @@ async function submitImport() {
     if (e.status === 409) {
       ElMessage.warning(e.message || '已有导入任务进行中')
     } else {
-      ElMessage.error(e.message)
+      reportApiError(e)
     }
   } finally {
     importSubmitting.value = false
@@ -267,7 +270,7 @@ async function load() {
     rows.value = data.content
     total.value = data.totalElements
   } catch (e) {
-    ElMessage.error(e.message)
+    reportApiError(e)
   } finally {
     loading.value = false
   }
@@ -307,7 +310,7 @@ async function confirmPickUp() {
     ElMessage.success('已确认取餐')
     await load()
   } catch (e) {
-    ElMessage.error(e.message)
+    reportApiError(e)
   } finally {
     pickUpLoading.value = false
   }
@@ -332,7 +335,7 @@ async function onRowClick(row) {
     detail.value = data
     drawer.value = true
   } catch (e) {
-    ElMessage.error(e.message)
+    reportApiError(e)
   }
 }
 

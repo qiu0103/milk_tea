@@ -32,7 +32,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import { request } from '../../utils/request'
+import { request, showApiError } from '../../utils/request'
 import { fetchCart, cartTotalAmount } from '../../utils/cart'
 import { getBranchId } from '../../utils/branch'
 
@@ -61,7 +61,7 @@ onShow(async () => {
   try {
     lines.value = await fetchCart()
   } catch (e) {
-    uni.showToast({ title: e.message || '加载失败', icon: 'none' })
+    showApiError(e, '加载失败')
     lines.value = []
   }
   if (!lines.value.length) {
@@ -87,7 +87,7 @@ async function submit() {
     })
     uni.redirectTo({ url: '/pages/order-detail/order-detail?id=' + order.id })
   } catch (e) {
-    uni.showToast({ title: e.message || '下单失败', icon: 'none' })
+    showApiError(e, '下单失败')
   } finally {
     submitLock = false
     submitting.value = false

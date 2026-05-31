@@ -84,7 +84,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import api from '../api/client'
+import api, { reportApiError } from '../api/client'
 
 const rows = ref([])
 const loading = ref(false)
@@ -113,7 +113,7 @@ async function load() {
     const { data } = await api.get('/admin/branches')
     rows.value = data
   } catch (e) {
-    ElMessage.error(e.message)
+    reportApiError(e)
   } finally {
     loading.value = false
   }
@@ -154,7 +154,7 @@ async function save() {
     dialog.value = false
     await load()
   } catch (e) {
-    ElMessage.error(e.message)
+    reportApiError(e)
   } finally {
     saving.value = false
   }
@@ -167,7 +167,7 @@ async function softDel(row) {
     ElMessage.success('已删除')
     await load()
   } catch (e) {
-    if (e !== 'cancel') ElMessage.error(e.message)
+    if (e !== 'cancel') reportApiError(e)
   }
 }
 
@@ -187,7 +187,7 @@ async function doCreateAcct() {
     })
     ElMessage.success('已创建网点账号')
   } catch (e) {
-    ElMessage.error(e.message)
+    reportApiError(e)
   }
 }
 
@@ -198,7 +198,7 @@ async function doResetPwd() {
     })
     ElMessage.success('密码已重置')
   } catch (e) {
-    ElMessage.error(e.message)
+    reportApiError(e)
   }
 }
 

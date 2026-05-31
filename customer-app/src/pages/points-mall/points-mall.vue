@@ -24,7 +24,8 @@
 <script setup>
 import { ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import { request } from '../../utils/request'
+import { request, showApiError } from '../../utils/request'
+import { formatExchangeableCoupon } from '../../utils/datetime'
 
 const coupons = ref([])
 const loading = ref(false)
@@ -49,9 +50,9 @@ async function loadCoupons() {
   loading.value = true
   try {
     const data = await request({ url: '/customer/points-mall/coupons' })
-    coupons.value = Array.isArray(data) ? data : []
+    coupons.value = (Array.isArray(data) ? data : []).map(formatExchangeableCoupon)
   } catch (e) {
-    uni.showToast({ title: e.message || '加载失败', icon: 'none' })
+    showApiError(e, '加载失败')
   } finally {
     loading.value = false
   }
@@ -88,7 +89,7 @@ async function redeem(c) {
     uni.showToast({ title: '兑换成功', icon: 'success' })
     await loadCoupons()
   } catch (e) {
-    uni.showToast({ title: e.message || '兑换失败', icon: 'none' })
+    showApiError(e, '兑换失败')
   }
 }
 

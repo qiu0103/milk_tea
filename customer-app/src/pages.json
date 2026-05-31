@@ -2,7 +2,11 @@
   "pages": [
     {
       "path": "pages/index/index",
-      "style": { "navigationBarTitleText": "奶茶", "onReachBottomDistance": 80 }
+      "style": {
+        "navigationBarTitleText": "TeaLuck",
+        "navigationBarBackgroundColor": "#FFFFFF",
+        "onReachBottomDistance": 80
+      }
     },
     {
       "path": "pages/mine/mine",

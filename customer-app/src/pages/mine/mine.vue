@@ -53,7 +53,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import { request, clearAuth } from '../../utils/request'
+import { request, clearAuth, showApiError } from '../../utils/request'
 
 const username = ref('顾客')
 const totalPoints = ref(0)
@@ -123,7 +123,7 @@ async function loadMyPoints() {
       uni.showToast({ title: '积分数据异常', icon: 'none' })
     }
   } catch (e) {
-    uni.showToast({ title: e.message || '积分加载失败', icon: 'none' })
+    showApiError(e, '积分加载失败')
   }
 }
 
@@ -135,7 +135,7 @@ async function loadCalendar() {
     })
     litDays.value = new Set(data.days || [])
   } catch (e) {
-    uni.showToast({ title: e.message || '日历加载失败', icon: 'none' })
+    showApiError(e, '日历加载失败')
   }
 }
 

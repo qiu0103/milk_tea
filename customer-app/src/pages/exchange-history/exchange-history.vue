@@ -17,7 +17,8 @@
 <script setup>
 import { ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import { request } from '../../utils/request'
+import { request, showApiError } from '../../utils/request'
+import { formatExchangeRow } from '../../utils/datetime'
 
 const list = ref([])
 const loading = ref(false)
@@ -40,12 +41,12 @@ async function fetchPage(reset) {
     const data = await request({
       url: `/customer/me/exchanges?page=${page.value}&size=${size}`
     })
-    const chunk = data.content || []
+    const chunk = (data.content || []).map(formatExchangeRow)
     if (reset) list.value = chunk
     else list.value = list.value.concat(chunk)
     hasMore.value = !data.last
   } catch (e) {
-    uni.showToast({ title: e.message || '加载失败', icon: 'none' })
+    showApiError(e, '加载失败')
   } finally {
     loading.value = false
   }

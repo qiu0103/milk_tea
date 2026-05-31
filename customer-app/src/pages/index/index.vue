@@ -1,32 +1,42 @@
 <template>
   <view class="page" :class="{ 'page-with-dock': dockVisible }">
-    <view class="store-bar">
+    <view class="store-header">
       <view class="store-picker" hover-class="store-picker-hover" @click="goPickBranch">
-        <view class="store-pin" aria-hidden="true">
-          <view class="store-pin-dot" />
+        <view class="loc-icon" aria-hidden="true">
+          <view class="loc-pin" />
+          <view class="loc-dot" />
         </view>
-        <view class="store-name-line">
-          <text class="store-name">{{ branchName || '请选择门店' }}</text>
-          <text class="store-chevron" aria-hidden="true">⌄</text>
+        <view class="store-info">
+          <view class="store-name-row">
+            <text class="store-name">{{ branchName || '请选择门店' }}</text>
+            <text class="store-arrow" aria-hidden="true">▾</text>
+          </view>
         </view>
       </view>
-      <view class="store-actions">
-        <text class="smart-link" @click.stop="goSmartOrder">智能点单</text>
-        <text class="cart-link" @click.stop="goCart">购物车{{ cartBadge }}</text>
+      <view class="store-tools">
+        <view class="tool-btn" hover-class="tool-btn-hover" @click.stop="goSmartOrder">
+          <text class="tool-label">智能点单</text>
+        </view>
+        <view class="tool-btn" hover-class="tool-btn-hover" @click.stop="goCart">
+          <text class="tool-label">购物车{{ cartText }}</text>
+        </view>
       </view>
     </view>
-    <text class="slogan">{{ sloganText }}</text>
-    <view v-for="p in list" :key="p.id" class="item" @click="goDetail(p.id)">
-      <image class="cover" :src="resolveMediaUrl(p.imageUrl, defaultImg)" mode="aspectFill" />
-      <view class="meta">
-        <text class="name">{{ p.name }}</text>
-        <text class="price">¥{{ p.price }}</text>
-        <text v-if="isSoldOut(p)" class="stock stock-soldout">已售罄</text>
-        <text v-else-if="isLowStock(p)" class="stock stock-low">库存紧张（剩余 {{ p.inventory }}）</text>
+
+    <view class="page-body">
+      <text class="slogan">{{ sloganText }}</text>
+      <view v-for="p in list" :key="p.id" class="item" @click="goDetail(p.id)">
+        <image class="cover" :src="resolveMediaUrl(p.imageUrl, defaultImg)" mode="aspectFill" />
+        <view class="meta">
+          <text class="name">{{ p.name }}</text>
+          <text class="price">¥{{ p.price }}</text>
+          <text v-if="isSoldOut(p)" class="stock stock-soldout">已售罄</text>
+          <text v-else-if="isLowStock(p)" class="stock stock-low">库存紧张（剩余 {{ p.inventory }}）</text>
+        </view>
       </view>
+      <view class="more" v-if="!last && list.length">加载更多…</view>
+      <view class="empty" v-if="!loading && !list.length">暂无商品，请管理员上架</view>
     </view>
-    <view class="more" v-if="!last && list.length">加载更多…</view>
-    <view class="empty" v-if="!loading && !list.length">暂无商品，请管理员上架</view>
 
     <view v-if="dockVisible" class="dock safe-bottom">
       <view class="dock-info">
@@ -41,7 +51,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { onShow, onReachBottom } from '@dcloudio/uni-app'
-import { request } from '../../utils/request'
+import { request, showApiError } from '../../utils/request'
 import { resolveMediaUrl } from '../../utils/media'
 import { fetchCart, cartTotalAmount, cartItemCount } from '../../utils/cart'
 import { getBranchId, getBranchName } from '../../utils/branch'
@@ -58,9 +68,10 @@ const branchName = ref('')
 
 const cartTotal = computed(() => cartTotalAmount(cartLines.value))
 const dockVisible = computed(() => cartLines.value.length > 0)
-const cartBadge = computed(() => {
-  const n = cartItemCount(cartLines.value)
-  return n > 0 ? `(${n})` : ''
+const cartCount = computed(() => cartItemCount(cartLines.value))
+const cartText = computed(() => {
+  const n = cartCount.value
+  return n > 0 ? `(${n > 99 ? '99+' : n})` : ''
 })
 
 const sloganText = computed(() =>
@@ -127,7 +138,7 @@ async function load(reset) {
     page.value = p + 1
     last.value = data.last
   } catch (e) {
-    uni.showToast({ title: e.message || '加载失败', icon: 'none' })
+    showApiError(e, '加载失败')
   } finally {
     loading.value = false
   }
@@ -158,98 +169,115 @@ function goCheckout() {
 
 <style scoped>
 .page {
-  padding: 24rpx;
+  padding: 0;
   padding-bottom: calc(48rpx + 50px + env(safe-area-inset-bottom));
 }
 .page-with-dock {
   padding-bottom: calc(140rpx + 50px + env(safe-area-inset-bottom));
 }
-.store-bar {
+.store-header {
   display: flex;
-  align-items: stretch;
-  gap: 20rpx;
-  padding: 24rpx 28rpx;
+  align-items: center;
+  gap: 16rpx;
+  padding: 20rpx 28rpx 18rpx;
   background: #fff;
-  border-radius: 20rpx;
-  box-shadow: 0 8rpx 28rpx rgba(22, 119, 255, 0.08);
-  border: 1rpx solid rgba(22, 119, 255, 0.12);
-  margin-bottom: 8rpx;
+  border-bottom: 1rpx solid #f0f0f0;
 }
 .store-picker {
   flex: 1;
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 20rpx;
+  gap: 16rpx;
 }
 .store-picker-hover {
-  opacity: 0.88;
+  opacity: 0.72;
 }
-.store-pin {
-  width: 64rpx;
-  height: 64rpx;
-  border-radius: 50%;
-  background: linear-gradient(145deg, #e8f4ff 0%, #d6e9ff 100%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.loc-icon {
+  position: relative;
+  width: 36rpx;
+  height: 44rpx;
   flex-shrink: 0;
 }
-.store-pin-dot {
-  width: 18rpx;
-  height: 18rpx;
-  border-radius: 50%;
+.loc-pin {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 28rpx;
+  height: 28rpx;
+  margin-left: -14rpx;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
   background: #1677ff;
-  box-shadow: 0 0 0 6rpx rgba(22, 119, 255, 0.22);
 }
-.store-name-line {
+.loc-dot {
+  position: absolute;
+  left: 50%;
+  top: 8rpx;
+  width: 10rpx;
+  height: 10rpx;
+  margin-left: -5rpx;
+  border-radius: 50%;
+  background: #fff;
+  z-index: 1;
+}
+.store-info {
   flex: 1;
   min-width: 0;
+}
+.store-name-row {
   display: flex;
   align-items: center;
-  gap: 8rpx;
+  gap: 6rpx;
+  min-width: 0;
 }
 .store-name {
-  font-size: 32rpx;
-  font-weight: 700;
-  color: #1a1a1a;
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #1f1f1f;
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.store-chevron {
-  font-size: 28rpx;
-  color: #1677ff;
+.store-arrow {
+  font-size: 20rpx;
+  color: #999;
   line-height: 1;
   flex-shrink: 0;
-  font-weight: 300;
-  transform: translateY(-2rpx);
+  transform: translateY(2rpx);
 }
-.store-actions {
+.store-tools {
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  padding-left: 8rpx;
-  border-left: 1rpx solid #f0f0f0;
+  gap: 8rpx;
 }
-.smart-link {
-  font-size: 26rpx;
+.tool-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8rpx;
+}
+.tool-btn-hover {
+  opacity: 0.72;
+}
+.tool-label {
+  font-size: 22rpx;
   color: #1677ff;
   font-weight: 500;
-  margin-right: 20rpx;
+  white-space: nowrap;
 }
-.cart-link {
-  font-size: 26rpx;
-  color: #c97a3c;
-  font-weight: 500;
+.page-body {
+  padding: 24rpx;
 }
 .slogan {
   display: block;
   font-size: 26rpx;
   color: #999;
-  margin: 20rpx 8rpx 28rpx;
+  margin: 4rpx 8rpx 28rpx;
 }
 .item {
   display: flex;

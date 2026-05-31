@@ -48,7 +48,8 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
-import api from '../api/client'
+import api, { reportApiError } from '../api/client'
+import { formatDateTime } from '../utils/datetime'
 
 const REFRESH_MS = 5000
 
@@ -71,16 +72,6 @@ function formatAmount(val) {
   return Number.isFinite(n) ? n.toFixed(2) : '0.00'
 }
 
-function formatTime(date) {
-  return date.toLocaleTimeString('zh-CN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-    timeZone: 'Asia/Shanghai'
-  })
-}
-
 async function load() {
   if (loading.value && items.value.length > 0) {
     // 轮询刷新时不整页 loading，避免闪烁
@@ -98,10 +89,10 @@ async function load() {
     } else {
       periodLabel.value = ''
     }
-    lastUpdated.value = formatTime(new Date())
+    lastUpdated.value = formatDateTime(new Date())
   } catch (e) {
     if (items.value.length === 0) {
-      ElMessage.error(e.message || '加载失败')
+      reportApiError(e, '加载失败')
     }
   } finally {
     loading.value = false

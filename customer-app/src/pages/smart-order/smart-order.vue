@@ -70,6 +70,7 @@ import { recommend } from '../../api/smartOrder'
 import { addCartItem } from '../../utils/cart'
 import { getBranchId, getBranchName } from '../../utils/branch'
 import { resolveMediaUrl } from '../../utils/media'
+import { showApiError } from '../../utils/request'
 
 const branchId = ref(null)
 const branchName = ref('')
@@ -103,6 +104,10 @@ const parsedHint = computed(() => {
 })
 
 onShow(() => {
+  if (!uni.getStorageSync('mt_token')) {
+    uni.reLaunch({ url: '/pages/login/login' })
+    return
+  }
   branchId.value = getBranchId()
   branchName.value = getBranchName()
 })
@@ -146,7 +151,7 @@ async function onRecommend() {
       emptyMsg.value = '暂无匹配推荐，请换个说法试试'
     }
   } catch (e) {
-    uni.showToast({ title: e.message || '推荐失败', icon: 'none' })
+    showApiError(e, '推荐失败')
   } finally {
     loading.value = false
   }
@@ -164,7 +169,7 @@ async function onAddCart(rec) {
     })
     uni.showToast({ title: '已加入购物车', icon: 'success' })
   } catch (e) {
-    uni.showToast({ title: e.message || '加购失败', icon: 'none' })
+    showApiError(e, '加购失败')
   } finally {
     addingId.value = null
   }

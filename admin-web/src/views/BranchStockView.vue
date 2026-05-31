@@ -54,7 +54,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
-import api from '../api/client'
+import api, { reportApiError } from '../api/client'
 
 const rows = ref([])
 const total = ref(0)
@@ -75,7 +75,7 @@ async function load() {
     rows.value = data.content
     total.value = data.totalElements
   } catch (e) {
-    ElMessage.error(e.message)
+    reportApiError(e)
   } finally {
     loading.value = false
   }
@@ -99,7 +99,7 @@ async function save() {
     dialog.value = false
     await load()
   } catch (e) {
-    ElMessage.error(e.message)
+    reportApiError(e)
   } finally {
     saving.value = false
   }

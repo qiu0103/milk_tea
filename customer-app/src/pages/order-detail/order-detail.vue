@@ -5,13 +5,9 @@
       <text v-if="order.branchName" class="row sub site">门店 {{ order.branchName }}</text>
       <text class="row">状态 {{ statusText }}</text>
       <text class="row strong">应付 ¥{{ order.totalAmount }}</text>
-      <text class="row sub" v-if="order.paidAt">支付时间 {{ order.paidAt }}</text>
       <text class="row sub highlight" v-if="isPreparing(order.status) && order.estimatedPickupAt">
         预估取餐 {{ order.estimatedPickupAt }}
         <text v-if="order.estimatedWaitMinutes != null">（约 {{ order.estimatedWaitMinutes }} 分钟）</text>
-      </text>
-      <text class="row sub" v-if="order.refundableUntil && isPreparing(order.status)">
-        退单截止 {{ order.refundableUntil }}
       </text>
       <text v-if="isPickedUpLike(order.status)" class="row picked">
         已取餐
@@ -60,7 +56,8 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
-import { request } from '../../utils/request'
+import { request, showApiError } from '../../utils/request'
+import { formatOrderDetail } from '../../utils/datetime'
 
 const order = ref(null)
 const paying = ref(false)
@@ -113,9 +110,9 @@ onShow(() => {
 
 async function load() {
   try {
-    order.value = await request({ url: '/orders/' + oid })
+    order.value = formatOrderDetail(await request({ url: '/orders/' + oid }))
   } catch (e) {
-    uni.showToast({ title: e.message || '加载失败', icon: 'none' })
+    showApiError(e, '加载失败')
   }
 }
 
@@ -126,7 +123,7 @@ async function pay() {
     await load()
     uni.showToast({ title: '支付成功', icon: 'success' })
   } catch (e) {
-    uni.showToast({ title: e.message || '支付失败', icon: 'none' })
+    showApiError(e, '支付失败')
   } finally {
     paying.value = false
   }
@@ -144,7 +141,7 @@ async function cancelAfterPay() {
         await load()
         uni.showToast({ title: '退单成功', icon: 'success' })
       } catch (e) {
-        uni.showToast({ title: e.message || '退单失败', icon: 'none' })
+        showApiError(e, '退单失败')
       } finally {
         cancelling.value = false
       }

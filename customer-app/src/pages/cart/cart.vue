@@ -32,6 +32,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
+import { showApiError } from '../../utils/request'
 import { fetchCart, cartTotalAmount, updateCartItemQty, removeCartItem } from '../../utils/cart'
 import { resolveMediaUrl } from '../../utils/media'
 import { getBranchId } from '../../utils/branch'
@@ -58,7 +59,7 @@ async function reload() {
   try {
     lines.value = await fetchCart()
   } catch (e) {
-    uni.showToast({ title: e.message || '购物车加载失败', icon: 'none' })
+    showApiError(e, '购物车加载失败')
     lines.value = []
   }
 }
@@ -69,7 +70,7 @@ async function dec(it) {
     await updateCartItemQty(it.id, it.quantity - 1)
     await reload()
   } catch (e) {
-    uni.showToast({ title: e.message || '更新失败', icon: 'none' })
+    showApiError(e, '更新失败')
   }
 }
 
@@ -79,7 +80,7 @@ async function inc(it) {
     await updateCartItemQty(it.id, it.quantity + 1)
     await reload()
   } catch (e) {
-    uni.showToast({ title: e.message || '更新失败', icon: 'none' })
+    showApiError(e, '更新失败')
   }
 }
 
@@ -88,7 +89,7 @@ async function remove(id) {
     await removeCartItem(id)
     await reload()
   } catch (e) {
-    uni.showToast({ title: e.message || '删除失败', icon: 'none' })
+    showApiError(e, '删除失败')
   }
 }
 

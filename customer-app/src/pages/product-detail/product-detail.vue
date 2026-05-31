@@ -46,7 +46,7 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
-import { request } from '../../utils/request'
+import { request, showApiError } from '../../utils/request'
 import { resolveMediaUrl } from '../../utils/media'
 import { addCartItem } from '../../utils/cart'
 import { getBranchId } from '../../utils/branch'
@@ -120,7 +120,7 @@ async function load() {
     selectedByGroup.value = {}
     quantity.value = 1
   } catch (e) {
-    uni.showToast({ title: e.message || '加载失败', icon: 'none' })
+    showApiError(e, '加载失败')
   }
 }
 
@@ -156,7 +156,7 @@ async function addCart() {
     uni.showToast({ title: '已加入购物车', icon: 'success' })
     uni.switchTab({ url: '/pages/index/index' })
   } catch (e) {
-    uni.showToast({ title: e.message || '加入购物车失败', icon: 'none' })
+    showApiError(e, '加入购物车失败')
   } finally {
     addCartLock = false
     adding.value = false
@@ -196,7 +196,7 @@ async function buy() {
     })
     uni.redirectTo({ url: '/pages/order-detail/order-detail?id=' + order.id })
   } catch (e) {
-    uni.showToast({ title: e.message || '下单失败', icon: 'none' })
+    showApiError(e, '下单失败')
   } finally {
     buySubmitLock = false
     buying.value = false

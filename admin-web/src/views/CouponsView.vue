@@ -8,8 +8,12 @@
       <el-table-column prop="title" label="名称" min-width="140" />
       <el-table-column prop="deductAmount" label="减免金额" width="110" />
       <el-table-column prop="pointsRequired" label="所需积分" width="100" />
-      <el-table-column prop="validUntil" label="截止日" width="120" />
-      <el-table-column prop="listedAt" label="上架时间" min-width="160" />
+      <el-table-column label="截止日" width="120">
+        <template #default="{ row }">{{ formatDate(row.validUntil) }}</template>
+      </el-table-column>
+      <el-table-column label="上架时间" min-width="160">
+        <template #default="{ row }">{{ formatDateTime(row.listedAt) }}</template>
+      </el-table-column>
       <el-table-column prop="status" label="状态" width="100">
         <template #default="{ row }">
           <el-tag :type="row.status === 'ON_SHELF' ? 'success' : 'info'">
@@ -83,7 +87,8 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
-import api from '../api/client'
+import api, { reportApiError } from '../api/client'
+import { formatDate, formatDateTime } from '../utils/datetime'
 
 const rows = ref([])
 const loading = ref(false)
@@ -132,7 +137,7 @@ async function load() {
     rows.value = data.content || []
     total.value = data.totalElements || 0
   } catch (e) {
-    ElMessage.error(e.message || '加载失败')
+    reportApiError(e, '加载失败')
   } finally {
     loading.value = false
   }
@@ -141,7 +146,7 @@ async function load() {
 function openCreate() {
   resetForm()
   const now = new Date()
-  form.value.listedAt = now.toISOString().slice(0, 19)
+  form.value.listedAt = formatDateTime(new Date()).replace(' ', 'T') + ':00'
   form.value.validUntil = now.toISOString().slice(0, 10)
   dialog.value = true
 }
@@ -153,8 +158,8 @@ function openEdit(row) {
     title: row.title,
     deductAmount: Number(row.deductAmount),
     pointsRequired: row.pointsRequired,
-    validUntil: row.validUntil,
-    listedAt: String(row.listedAt || '').slice(0, 19).replace('T', 'T'),
+    validUntil: formatDate(row.validUntil),
+    listedAt: formatDateTime(row.listedAt).replace(' ', 'T') + ':00',
     status: row.status
   }
   dialog.value = true
@@ -189,7 +194,7 @@ async function save() {
     dialog.value = false
     await load()
   } catch (e) {
-    ElMessage.error(e.message || '保存失败')
+    reportApiError(e, '保存失败')
   } finally {
     saving.value = false
   }
@@ -201,7 +206,7 @@ async function patchStatus(row, status) {
     ElMessage.success('已更新状态')
     await load()
   } catch (e) {
-    ElMessage.error(e.message || '操作失败')
+    reportApiError(e, '操作失败')
   }
 }
 

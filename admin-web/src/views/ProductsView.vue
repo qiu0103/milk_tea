@@ -137,7 +137,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import api from '../api/client'
+import api, { reportApiError } from '../api/client'
 import { fetchProductTags } from '../api/productTags'
 
 const TAG_CATEGORY_LABELS = {
@@ -194,7 +194,7 @@ async function loadTags() {
     const tags = await fetchProductTags()
     tagGroups.value = buildTagGroups(tags)
   } catch (e) {
-    ElMessage.error(e.message || '加载标签失败')
+    reportApiError(e, '加载标签失败')
   }
 }
 
@@ -275,7 +275,7 @@ async function uploadImageFiles(files) {
       urls.length > 1 ? `已上传 ${urls.length} 张，已用第一张作为主图` : '上传成功'
     )
   } catch (e) {
-    ElMessage.error(e.message)
+    reportApiError(e)
   } finally {
     uploadingImages.value = false
   }
@@ -317,7 +317,7 @@ async function load() {
     rows.value = data.content
     total.value = data.totalElements
   } catch (e) {
-    ElMessage.error(e.message)
+    reportApiError(e)
   } finally {
     loading.value = false
   }
@@ -404,7 +404,7 @@ async function save() {
     dialog.value = false
     await load()
   } catch (e) {
-    ElMessage.error(e.message)
+    reportApiError(e)
   } finally {
     saving.value = false
   }
@@ -417,7 +417,7 @@ async function remove(row) {
     ElMessage.success('已删除')
     await load()
   } catch (e) {
-    if (e !== 'cancel') ElMessage.error(e.message)
+    if (e !== 'cancel') reportApiError(e)
   }
 }
 
