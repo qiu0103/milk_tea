@@ -231,6 +231,7 @@ onLoad(async (q) => {
   await load()
 })
 
+// 待支付页不轮询订单详情；仅在 onLoad / 支付成功 / 退单后 load，切换券走 coupon-preview
 onShow(() => {
   if (!uni.getStorageSync('mt_token')) {
     uni.reLaunch({ url: '/pages/login/login' })

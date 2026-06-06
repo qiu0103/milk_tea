@@ -9,6 +9,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -25,6 +27,24 @@ public interface UserCouponRepository extends JpaRepository<UserCoupon, Long> {
     List<UserCoupon> findByUser_IdAndStatusWithCoupon(
             @Param("userId") long userId,
             @Param("status") UserCouponStatus status
+    );
+
+    /**
+     * 待支付订单可用券：有效期与减免金额在 SQL 层过滤，排序与 pickBest 一致。
+     */
+    @Query("""
+            SELECT uc FROM UserCoupon uc
+            JOIN FETCH uc.coupon
+            WHERE uc.user.id = :userId AND uc.status = :status
+              AND uc.validUntilSnapshot >= :today
+              AND uc.deductAmountSnapshot > :zero
+            ORDER BY uc.deductAmountSnapshot DESC, uc.obtainedAt ASC, uc.id ASC
+            """)
+    List<UserCoupon> findEligibleUnusedWithCoupon(
+            @Param("userId") long userId,
+            @Param("status") UserCouponStatus status,
+            @Param("today") LocalDate today,
+            @Param("zero") BigDecimal zero
     );
 
     @Query("""

@@ -1,10 +1,14 @@
 package com.milktea.service;
 
+import com.milktea.config.CouponProperties;
 import com.milktea.domain.Coupon;
 import com.milktea.domain.User;
 import com.milktea.domain.UserCoupon;
 import com.milktea.domain.UserCouponStatus;
 import com.milktea.repository.UserCouponRepository;
+import com.milktea.service.coupon.CouponSettlementMetrics;
+import com.milktea.service.coupon.EligibleCouponCache;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -28,7 +32,13 @@ class OrderCouponServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new OrderCouponService(userCouponRepository);
+        CouponProperties props = new CouponProperties();
+        props.setEligibleCacheTtlSeconds(0);
+        service = new OrderCouponService(
+                userCouponRepository,
+                new EligibleCouponCache(props),
+                new CouponSettlementMetrics(new SimpleMeterRegistry())
+        );
     }
 
     @Test

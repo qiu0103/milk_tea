@@ -42,7 +42,7 @@ class OrderServiceAutoPickupTest {
         orderService = new OrderService(
                 shopOrderRepository,
                 null, null, null, null, null, null, null, null, null, null,
-                null, null, null, null, pickupEstimateService, null, pickupQueueProperties, null
+                null, null, null, null, pickupEstimateService, null, pickupQueueProperties, null, null
         );
     }
 

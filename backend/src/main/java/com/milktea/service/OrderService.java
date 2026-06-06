@@ -27,6 +27,7 @@ import com.milktea.repository.ProductOptionValueRepository;
 import com.milktea.repository.ProductRepository;
 import com.milktea.repository.ShopOrderRepository;
 import com.milktea.repository.UserRepository;
+import com.milktea.service.coupon.CouponSettlementMetrics;
 import com.milktea.service.pickup.PickupEstimateService;
 import com.milktea.service.rank.BranchSalesRankRedisWriter;
 import com.milktea.security.AdminRoles;
@@ -149,6 +150,7 @@ public class OrderService {
     private final OrderNoGenerator orderNoGenerator;
     private final PickupQueueProperties pickupQueueProperties;
     private final OrderCouponService orderCouponService;
+    private final CouponSettlementMetrics couponSettlementMetrics;
 
     public OrderService(
             ShopOrderRepository shopOrderRepository,
@@ -168,7 +170,8 @@ public class OrderService {
             PickupEstimateService pickupEstimateService,
             OrderNoGenerator orderNoGenerator,
             PickupQueueProperties pickupQueueProperties,
-            OrderCouponService orderCouponService
+            OrderCouponService orderCouponService,
+            CouponSettlementMetrics couponSettlementMetrics
     ) {
         this.shopOrderRepository = shopOrderRepository;
         this.cartItemRepository = cartItemRepository;
@@ -194,6 +197,7 @@ public class OrderService {
         this.orderNoGenerator = orderNoGenerator;
         this.pickupQueueProperties = pickupQueueProperties;
         this.orderCouponService = orderCouponService;
+        this.couponSettlementMetrics = couponSettlementMetrics;
     }
 
     private void afterCommit(Runnable action) {
@@ -526,11 +530,23 @@ public class OrderService {
 
     @Transactional
     public PayResultDto pay(AuthUser user, Long orderId) {
-        return pay(user, orderId, null);
+        return payCore(user, orderId, null);
     }
 
     @Transactional
     public PayResultDto pay(AuthUser user, Long orderId, Long userCouponId) {
+        return payCore(user, orderId, userCouponId);
+    }
+
+    @Transactional
+    public PayResultDto payCore(AuthUser user, Long orderId, Long userCouponId) {
+        if (userCouponId != null) {
+            return couponSettlementMetrics.recordPayTransaction(() -> doPayCore(user, orderId, userCouponId));
+        }
+        return doPayCore(user, orderId, userCouponId);
+    }
+
+    private PayResultDto doPayCore(AuthUser user, Long orderId, Long userCouponId) {
         if (user.role() != Role.CUSTOMER) {
             throw ApiException.forbidden("仅顾客可支付");
         }
@@ -576,6 +592,7 @@ public class OrderService {
             throw ApiException.conflict("订单状态不可支付");
         }
         if (pricing.selectedUserCouponId() != null) {
+            couponSettlementMetrics.incrementPayWithCoupon();
             orderCouponService.redeemForPay(pricing.selectedUserCouponId(), user.id(), orderId);
         }
 

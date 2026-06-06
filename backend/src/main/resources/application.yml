@@ -16,6 +16,10 @@ spring:
     username: ${SPRING_DATASOURCE_USERNAME:root}
     password: ${SPRING_DATASOURCE_PASSWORD:}
     driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: ${SPRING_DATASOURCE_HIKARI_MAX_POOL_SIZE:20}
+      minimum-idle: ${SPRING_DATASOURCE_HIKARI_MIN_IDLE:5}
+      connection-timeout: ${SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT:3000}
   jpa:
     hibernate:
       ddl-auto: update
@@ -29,7 +33,7 @@ spring:
     init:
       mode: always
       continue-on-error: true
-      schema-locations: classpath:db/migrate-order-status-to-varchar.sql,classpath:db/migrate-users-points.sql,classpath:db/migrate-user-point.sql,classpath:db/migrate-branch.sql,classpath:db/migrate-seed-products.sql,classpath:db/migrate-branch-daily-top-index.sql,classpath:db/migrate-pickup-estimate.sql,classpath:db/migrate-product-tags.sql,classpath:db/migrate-column-comments.sql
+      schema-locations: classpath:db/migrate-order-status-to-varchar.sql,classpath:db/migrate-users-points.sql,classpath:db/migrate-user-point.sql,classpath:db/migrate-branch.sql,classpath:db/migrate-seed-products.sql,classpath:db/migrate-branch-daily-top-index.sql,classpath:db/migrate-pickup-estimate.sql,classpath:db/migrate-product-tags.sql,classpath:db/migrate-column-comments.sql,classpath:db/migrate-order-coupon.sql,classpath:db/migrate-user-coupon-index.sql
       data-locations: classpath:db/seed-product-tags.sql
   data:
     redis:
@@ -45,6 +49,15 @@ server:
   port: 8080
   servlet:
     context-path: /
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
 
 milktea:
   order:
@@ -104,6 +117,16 @@ milktea:
     rate-limit-per-minute: 10
     cache-ttl-seconds: 0
 
+  coupon:
+    eligible-cache-ttl-seconds: ${MILKTEA_COUPON_ELIGIBLE_CACHE_TTL_SECONDS:45}
+
+  idempotency:
+    redis:
+      enabled: ${MILKTEA_IDEMPOTENCY_REDIS_ENABLED:true}
+      key-prefix: "milktea:idem:"
+      pay-ttl: 24h
+      processing-ttl: 60s
+
   pickup:
     product-prep-key: "milktea:product:prep"
     branch-queue-key-prefix: "milktea:branch:"
@@ -133,6 +156,15 @@ spring:
   config:
     activate:
       on-property: milktea.report.redis.enabled=true
+  autoconfigure:
+    exclude: []
+
+---
+# milktea.idempotency.redis.enabled=true 时取消排除 Redis 自动配置
+spring:
+  config:
+    activate:
+      on-property: milktea.idempotency.redis.enabled=true
   autoconfigure:
     exclude: []
 

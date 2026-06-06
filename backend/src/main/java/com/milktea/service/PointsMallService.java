@@ -54,6 +54,7 @@ public class PointsMallService {
     private final UserPointLogRepository userPointLogRepository;
     private final UserRepository userRepository;
     private final UserPointService userPointService;
+    private final OrderCouponService orderCouponService;
 
     public PointsMallService(
             CouponRepository couponRepository,
@@ -61,7 +62,8 @@ public class PointsMallService {
             PointsExchangeRepository pointsExchangeRepository,
             UserPointLogRepository userPointLogRepository,
             UserRepository userRepository,
-            UserPointService userPointService
+            UserPointService userPointService,
+            OrderCouponService orderCouponService
     ) {
         this.couponRepository = couponRepository;
         this.userCouponRepository = userCouponRepository;
@@ -69,6 +71,7 @@ public class PointsMallService {
         this.userPointLogRepository = userPointLogRepository;
         this.userRepository = userRepository;
         this.userPointService = userPointService;
+        this.orderCouponService = orderCouponService;
     }
 
     public List<ExchangeableCouponDto> listExchangeableCoupons(AuthUser user) {
@@ -152,6 +155,7 @@ public class PointsMallService {
         uc.setValidUntilSnapshot(coupon.getValidUntil());
         uc.setObtainedAt(now);
         userCouponRepository.save(uc);
+        orderCouponService.invalidateEligibleCache(user.id());
 
         PointsExchange ex = new PointsExchange();
         ex.setUser(owner);

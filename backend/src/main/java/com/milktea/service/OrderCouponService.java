@@ -6,6 +6,8 @@ import com.milktea.domain.ShopOrder;
 import com.milktea.domain.UserCoupon;
 import com.milktea.domain.UserCouponStatus;
 import com.milktea.repository.UserCouponRepository;
+import com.milktea.service.coupon.CouponSettlementMetrics;
+import com.milktea.service.coupon.EligibleCouponCache;
 import com.milktea.web.dto.OrderCouponOptionDto;
 import com.milktea.web.dto.OrderCouponPreviewDto;
 import com.milktea.web.error.ApiException;
@@ -17,6 +19,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 订单优惠券结算：可用券筛选、默认最优选券、金额计算、预览与支付核销/退单恢复。
@@ -39,9 +42,17 @@ public class OrderCouponService {
     }
 
     private final UserCouponRepository userCouponRepository;
+    private final EligibleCouponCache eligibleCouponCache;
+    private final CouponSettlementMetrics metrics;
 
-    public OrderCouponService(UserCouponRepository userCouponRepository) {
+    public OrderCouponService(
+            UserCouponRepository userCouponRepository,
+            EligibleCouponCache eligibleCouponCache,
+            CouponSettlementMetrics metrics
+    ) {
         this.userCouponRepository = userCouponRepository;
+        this.eligibleCouponCache = eligibleCouponCache;
+        this.metrics = metrics;
     }
 
     /**
@@ -69,10 +80,23 @@ public class OrderCouponService {
      * 筛选当前用户对待支付订单可用的 UNUSED 券（截止日当天仍可用，deduct &gt; 0）。
      */
     public List<UserCoupon> listEligible(long userId, BigDecimal subtotal) {
-        LocalDate today = LocalDate.now(BUSINESS_ZONE);
-        return userCouponRepository.findByUser_IdAndStatusWithCoupon(userId, UserCouponStatus.UNUSED).stream()
-                .filter(uc -> isEligible(uc, today))
-                .toList();
+        return metrics.recordListEligible(() -> {
+            Optional<List<UserCoupon>> cached = eligibleCouponCache.get(userId);
+            if (cached.isPresent()) {
+                return cached.get();
+            }
+            LocalDate today = LocalDate.now(BUSINESS_ZONE);
+            List<UserCoupon> eligible = userCouponRepository.findEligibleUnusedWithCoupon(
+                    userId, UserCouponStatus.UNUSED, today, ZERO
+            );
+            eligibleCouponCache.put(userId, eligible);
+            return eligible;
+        });
+    }
+
+    /** 券核销、兑换、退单恢复后失效可用券缓存。 */
+    public void invalidateEligibleCache(long userId) {
+        eligibleCouponCache.invalidate(userId);
     }
 
     /**
@@ -134,8 +158,10 @@ public class OrderCouponService {
     public void redeemForPay(long userCouponId, long userId, long orderId) {
         int rows = userCouponRepository.markUsedIfUnused(userCouponId, userId, orderId);
         if (rows == 0) {
+            metrics.incrementPayCouponConflict();
             throw ApiException.conflict("优惠券已被使用或不可用");
         }
+        invalidateEligibleCache(userId);
     }
 
     /** 支付后退单成功时恢复用户券为 UNUSED。 */
@@ -146,6 +172,7 @@ public class OrderCouponService {
             return;
         }
         userCouponRepository.restoreIfUsedOnOrder(ucId, order.getId());
+        invalidateEligibleCache(order.getUserId());
     }
 
     /** 从已支付订单快照构建展示用计价（只读）。 */

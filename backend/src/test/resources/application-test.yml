@@ -24,3 +24,8 @@ milktea:
   report:
     redis:
       enabled: false
+  idempotency:
+    redis:
+      enabled: false
+  coupon:
+    eligible-cache-ttl-seconds: 0
