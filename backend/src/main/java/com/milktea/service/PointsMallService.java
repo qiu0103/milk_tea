@@ -42,6 +42,8 @@ public class PointsMallService {
 
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Shanghai");
     private static final DateTimeFormatter EXCHANGE_NO_DAY = DateTimeFormatter.ofPattern("yyyyMMdd").withZone(BUSINESS_ZONE);
+    private static final DateTimeFormatter DISPLAY_TIME =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS").withZone(BUSINESS_ZONE);
 
     private static final int DEFAULT_PAGE_SIZE = 10;
     private static final int MAX_PAGE_SIZE = 100;
@@ -171,7 +173,7 @@ public class PointsMallService {
         BigDecimal amount = uc.getDeductAmountSnapshot();
         String validUntil = uc.getValidUntilSnapshot().toString();
         String display = resolveCouponDisplayStatus(uc, today);
-        String obtainedAt = uc.getObtainedAt().toString();
+        String obtainedAt = formatInstant(uc.getObtainedAt());
         return new MyCouponDto(
                 uc.getId(),
                 title,
@@ -203,7 +205,7 @@ public class PointsMallService {
                 c.getDeductAmount(),
                 c.getPointsRequired(),
                 c.getValidUntil().toString(),
-                c.getListedAt().toString()
+                formatInstant(c.getListedAt())
         );
     }
 
@@ -215,7 +217,7 @@ public class PointsMallService {
                         l.getRelatedNo(),
                         l.getRemark(),
                         l.getBalanceAfter(),
-                        l.getCreatedAt().toString()
+                        formatInstant(l.getCreatedAt())
                 ))
                 .toList();
         return new PageResponse<>(
@@ -237,7 +239,7 @@ public class PointsMallService {
                             name,
                             ex.getPointsSpent(),
                             ex.getExchangeNo(),
-                            ex.getCreatedAt().toString()
+                            formatInstant(ex.getCreatedAt())
                     );
                 })
                 .toList();
@@ -268,6 +270,10 @@ public class PointsMallService {
             }
         }
         throw new IllegalStateException("生成兑换单号失败");
+    }
+
+    private static String formatInstant(Instant instant) {
+        return DISPLAY_TIME.format(instant);
     }
 
     private static void ensureCustomer(AuthUser user) {

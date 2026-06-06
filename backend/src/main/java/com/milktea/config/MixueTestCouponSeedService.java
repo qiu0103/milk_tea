@@ -1,0 +1,80 @@
+package com.milktea.config;
+
+import com.milktea.domain.Coupon;
+import com.milktea.domain.CouponShelfStatus;
+import com.milktea.repository.CouponRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+
+/**
+ * 启动时幂等写入蜜雪冰城风格测试优惠券。
+ */
+@Service
+public class MixueTestCouponSeedService {
+
+    private static final Logger log = LoggerFactory.getLogger(MixueTestCouponSeedService.class);
+
+    private record SeedCoupon(
+            String title,
+            BigDecimal deductAmount,
+            int pointsRequired,
+            LocalDate validUntil,
+            CouponShelfStatus status
+    ) {}
+
+    private static List<SeedCoupon> buildCatalog(LocalDate today) {
+        LocalDate farFuture = today.plusYears(1);
+        return List.of(
+                new SeedCoupon("新人专享1元券", bd("1.00"), 50, farFuture, CouponShelfStatus.ON_SHELF),
+                new SeedCoupon("冰鲜柠檬水专享券", bd("2.00"), 80, farFuture, CouponShelfStatus.ON_SHELF),
+                new SeedCoupon("满10减2", bd("2.00"), 100, farFuture, CouponShelfStatus.ON_SHELF),
+                new SeedCoupon("满15减3", bd("3.00"), 150, farFuture, CouponShelfStatus.ON_SHELF),
+                new SeedCoupon("满20减5", bd("5.00"), 200, farFuture, CouponShelfStatus.ON_SHELF),
+                new SeedCoupon("满30减8", bd("8.00"), 300, farFuture, CouponShelfStatus.ON_SHELF),
+                new SeedCoupon("圣代品类5折券", bd("3.00"), 120, farFuture, CouponShelfStatus.ON_SHELF),
+                new SeedCoupon("咖啡品类满减券", bd("3.00"), 130, farFuture, CouponShelfStatus.ON_SHELF),
+                new SeedCoupon("生日特权券", bd("5.00"), 0, farFuture, CouponShelfStatus.ON_SHELF),
+                new SeedCoupon("超值免单券", bd("10.00"), 500, farFuture, CouponShelfStatus.ON_SHELF)
+        );
+    }
+
+    private final CouponRepository couponRepository;
+
+    public MixueTestCouponSeedService(CouponRepository couponRepository) {
+        this.couponRepository = couponRepository;
+    }
+
+    @Transactional
+    public int seed() {
+        LocalDate today = LocalDate.now();
+        List<SeedCoupon> catalog = buildCatalog(today);
+        int created = 0;
+        for (SeedCoupon seed : catalog) {
+            if (!couponRepository.existsByTitle(seed.title())) {
+                Coupon c = new Coupon();
+                c.setTitle(seed.title());
+                c.setDeductAmount(seed.deductAmount());
+                c.setPointsRequired(seed.pointsRequired());
+                c.setValidUntil(seed.validUntil());
+                c.setListedAt(Instant.now());
+                c.setStatus(seed.status());
+                c.setCreatedAt(Instant.now());
+                c.setUpdatedAt(Instant.now());
+                couponRepository.save(c);
+                created++;
+            }
+        }
+        return created;
+    }
+
+    private static BigDecimal bd(String value) {
+        return new BigDecimal(value);
+    }
+}

@@ -12,8 +12,9 @@ export function formatDateTime(value) {
     const [, y, mo, d, h, mi] = local
     return `${y}-${mo}-${d} ${h}:${mi}`
   }
+  const hasExplicitZone = /[zZ]$|[+-]\d{2}:\d{2}$/.test(s)
   const prefix = DT_PREFIX.exec(s)
-  if (prefix) return `${prefix[1]} ${prefix[2]}`
+  if (prefix && !hasExplicitZone) return `${prefix[1]} ${prefix[2]}`
   const normalized = s.includes(' ') && !s.includes('T') ? s.replace(' ', 'T') : s
   const parsed = new Date(normalized)
   if (Number.isNaN(parsed.getTime())) return s

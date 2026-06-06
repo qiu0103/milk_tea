@@ -17,4 +17,6 @@ public interface CouponRepository extends JpaRepository<Coupon, Long> {
     );
 
     Page<Coupon> findAllByOrderByListedAtDesc(Pageable pageable);
+
+    boolean existsByTitle(String title);
 }
