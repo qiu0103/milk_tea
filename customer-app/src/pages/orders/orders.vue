@@ -5,7 +5,7 @@
         <text class="no">{{ o.orderNo }}</text>
         <text :class="['tag', statusTagClass(o.status)]">{{ orderStatusText(o.status) }}</text>
       </view>
-      <text class="amt">¥{{ o.totalAmount }}</text>
+      <text class="amt">¥{{ orderPayable(o) }}</text>
       <text class="time">{{ o.createdAt }}</text>
       <text class="eta" v-if="isPreparing(o.status) && o.estimatedPickupAt">
         预估取餐 {{ o.estimatedPickupAt }}
@@ -44,6 +44,13 @@ onShow(async () => {
 
 function open(id) {
   uni.navigateTo({ url: '/pages/order-detail/order-detail?id=' + id })
+}
+
+/** 列表展示实付金额（Q8）；兼容历史字段 totalAmount */
+function orderPayable(o) {
+  const v = o.payableAmount != null ? o.payableAmount : o.totalAmount
+  const n = Number(v)
+  return Number.isFinite(n) ? n.toFixed(2) : v
 }
 
 function isPreparing(s) {

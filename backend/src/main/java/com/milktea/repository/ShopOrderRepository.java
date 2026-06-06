@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -94,6 +95,36 @@ public interface ShopOrderRepository extends JpaRepository<ShopOrder, Long> {
             @Param("preparing") OrderStatus preparing,
             @Param("paidAt") Instant paidAt,
             @Param("updatedAt") Instant updatedAt
+    );
+
+    /**
+     * 待支付 → 制作中，同时固化券后金额快照（支付幂等：仅仍为待支付时成功一次）。
+     * total_amount 同步为 payable_amount，兼容排行榜等旧逻辑。
+     */
+    @Modifying(clearAutomatically = true)
+    @Query("""
+            UPDATE ShopOrder o
+            SET o.status = :preparing,
+                o.paidAt = :paidAt,
+                o.updatedAt = :updatedAt,
+                o.subtotalAmount = :subtotal,
+                o.couponDiscountAmount = :discount,
+                o.payableAmount = :payable,
+                o.userCouponId = :userCouponId,
+                o.totalAmount = :payable
+            WHERE o.id = :id AND o.userId = :userId AND o.status = :pending
+            """)
+    int markPreparingWithPricingIfStillPending(
+            @Param("id") Long id,
+            @Param("userId") Long userId,
+            @Param("pending") OrderStatus pending,
+            @Param("preparing") OrderStatus preparing,
+            @Param("paidAt") Instant paidAt,
+            @Param("updatedAt") Instant updatedAt,
+            @Param("subtotal") BigDecimal subtotal,
+            @Param("discount") BigDecimal discount,
+            @Param("payable") BigDecimal payable,
+            @Param("userCouponId") Long userCouponId
     );
 
     /** 支付入队后持久化本单制作秒数快照与预估取餐时刻（仅当尚未写入预估时）。 */

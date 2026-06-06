@@ -26,7 +26,9 @@
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="totalAmount" label="金额" width="100" />
+      <el-table-column label="实付" width="100">
+        <template #default="{ row }">¥{{ orderPayable(row) }}</template>
+      </el-table-column>
       <el-table-column label="创建时间" min-width="160">
         <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
       </el-table-column>
@@ -47,6 +49,11 @@
         <p><b>状态</b> {{ adminStatusLabel(detail.status) }}</p>
         <p v-if="detail.branchName"><b>网点</b> {{ detail.branchName }}</p>
         <p><b>创建</b> {{ formatDateTime(detail.createdAt) }}</p>
+        <p><b>商品金额</b> ¥{{ formatMoney(detail.subtotalAmount ?? detail.totalAmount) }}</p>
+        <p v-if="couponUsed(detail)">
+          <b>优惠券</b> {{ detail.selectedCouponTitle || '已使用' }}（-¥{{ formatMoney(detail.couponDiscount) }}）
+        </p>
+        <p><b>实付金额</b> ¥{{ formatMoney(detail.payableAmount ?? detail.totalAmount) }}</p>
         <p v-if="detail.paidAt"><b>支付时间</b> {{ formatDateTime(detail.paidAt) }}</p>
         <p v-if="detail.estimatedPickupAt"><b>预估取餐</b> {{ formatDateTime(detail.estimatedPickupAt) }}</p>
         <p v-if="detail.pickedUpAt"><b>取餐时间</b> {{ formatDateTime(detail.pickedUpAt) }}</p>
@@ -274,6 +281,19 @@ async function load() {
   } finally {
     loading.value = false
   }
+}
+
+function formatMoney(v) {
+  const n = Number(v)
+  return Number.isFinite(n) ? n.toFixed(2) : (v ?? '0.00')
+}
+
+function orderPayable(row) {
+  return formatMoney(row.payableAmount != null ? row.payableAmount : row.totalAmount)
+}
+
+function couponUsed(detail) {
+  return Number(detail.couponDiscount) > 0 || !!detail.selectedUserCouponId
 }
 
 function isPreparing(status) {

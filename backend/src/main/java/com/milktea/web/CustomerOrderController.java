@@ -3,8 +3,11 @@ package com.milktea.web;
 import com.milktea.security.AuthUser;
 import com.milktea.service.OrderService;
 import com.milktea.web.dto.CreateOrderRequest;
+import com.milktea.web.dto.OrderCouponPreviewDto;
+import com.milktea.web.dto.OrderCouponPreviewRequest;
 import com.milktea.web.dto.OrderDetailDto;
 import com.milktea.web.dto.PageResponse;
+import com.milktea.web.dto.PayOrderRequest;
 import com.milktea.web.dto.PayResultDto;
 import com.milktea.web.dto.TeaCalendarDto;
 import jakarta.validation.Valid;
@@ -74,9 +77,26 @@ public class CustomerOrderController {
         return orderService.getOrder(user, id);
     }
 
+    /** 切换优惠券后预览应付金额（不写库）。 */
+    @PostMapping("/{id:\\d+}/coupon-preview")
+    public OrderCouponPreviewDto previewCoupon(
+            @AuthenticationPrincipal AuthUser user,
+            @PathVariable Long id,
+            @RequestBody(required = false) OrderCouponPreviewRequest body
+    ) {
+        Long userCouponId = body != null ? body.userCouponId() : null;
+        return orderService.previewCoupon(user, id, userCouponId);
+    }
+
+    /** 无 body 的旧客户端视为不使用优惠券（Q6）。 */
     @PostMapping("/{id:\\d+}/pay")
-    public PayResultDto pay(@AuthenticationPrincipal AuthUser user, @PathVariable Long id) {
-        return orderService.pay(user, id);
+    public PayResultDto pay(
+            @AuthenticationPrincipal AuthUser user,
+            @PathVariable Long id,
+            @RequestBody(required = false) PayOrderRequest body
+    ) {
+        Long userCouponId = body != null ? body.userCouponId() : null;
+        return orderService.pay(user, id, userCouponId);
     }
 
     /** 支付完成后在服务端配置的时限内退单（模拟退款即时到账） */

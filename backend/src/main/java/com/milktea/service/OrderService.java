@@ -20,6 +20,7 @@ import com.milktea.domain.ProductShelfStatus;
 import com.milktea.domain.Role;
 import com.milktea.domain.ShopOrder;
 import com.milktea.domain.User;
+import com.milktea.domain.UserCoupon;
 import com.milktea.repository.BranchRepository;
 import com.milktea.repository.CartItemRepository;
 import com.milktea.repository.ProductOptionValueRepository;
@@ -34,6 +35,8 @@ import com.milktea.web.dto.BranchOrderIdDto;
 import com.milktea.web.dto.CreateOrderLineRequest;
 import com.milktea.web.dto.CreateOrderRequest;
 import com.milktea.web.dto.OptionSnapshotEntry;
+import com.milktea.web.dto.OrderCouponOptionDto;
+import com.milktea.web.dto.OrderCouponPreviewDto;
 import com.milktea.web.dto.OrderDetailDto;
 import com.milktea.web.dto.OrderImportErrorDto;
 import com.milktea.web.dto.OrderImportResultDto;
@@ -145,6 +148,7 @@ public class OrderService {
     private final PickupEstimateService pickupEstimateService;
     private final OrderNoGenerator orderNoGenerator;
     private final PickupQueueProperties pickupQueueProperties;
+    private final OrderCouponService orderCouponService;
 
     public OrderService(
             ShopOrderRepository shopOrderRepository,
@@ -163,7 +167,8 @@ public class OrderService {
             ObjectProvider<BranchSalesRankRedisWriter> rankRedisWriter,
             PickupEstimateService pickupEstimateService,
             OrderNoGenerator orderNoGenerator,
-            PickupQueueProperties pickupQueueProperties
+            PickupQueueProperties pickupQueueProperties,
+            OrderCouponService orderCouponService
     ) {
         this.shopOrderRepository = shopOrderRepository;
         this.cartItemRepository = cartItemRepository;
@@ -188,6 +193,7 @@ public class OrderService {
         this.pickupEstimateService = pickupEstimateService;
         this.orderNoGenerator = orderNoGenerator;
         this.pickupQueueProperties = pickupQueueProperties;
+        this.orderCouponService = orderCouponService;
     }
 
     private void afterCommit(Runnable action) {
@@ -266,13 +272,13 @@ public class OrderService {
             line.setOptionsSnapshot(buildOptionsSnapshot(p, lineReq));
             order.addItem(line);
         }
-        order.setTotalAmount(total);
+        order.initAmountFields(total);
         order.setPrepSecondsTotal(pickupEstimateService.calculatePrepSecondsTotal(order.getItems()));
         consumeMatchingCartLines(user, branch.getId(), req);
 
         productInventoryService.deductForNewPendingOrder(branch.getId(), order.getItems());
         shopOrderRepository.save(order);
-        return toDetail(order);
+        return toDetail(order, user);
     }
 
     @Transactional
@@ -349,7 +355,7 @@ public class OrderService {
             line.setOptionsSnapshot(buildOptionsSnapshot(p, lineReq));
             order.addItem(line);
         }
-        order.setTotalAmount(total);
+        order.initAmountFields(total);
         order.setPrepSecondsTotal(pickupEstimateService.calculatePrepSecondsTotal(order.getItems()));
         productInventoryService.deductForNewPendingOrder(branch.getId(), order.getItems());
         shopOrderRepository.save(order);
@@ -362,7 +368,7 @@ public class OrderService {
         }
         cartItemRepository.saveAll(rows);
 
-        return toDetail(order);
+        return toDetail(order, user);
     }
 
     /** 与 {@link CartService} 中加购时对选项 JSON 的规则一致：升序序列化后与购物车行比对。 */
@@ -490,26 +496,41 @@ public class OrderService {
         ShopOrder order = shopOrderRepository.findByIdWithDetails(orderId)
                 .orElseThrow(() -> ApiException.notFound("订单不存在"));
         if (AdminRoles.isHeadquarters(viewer.role())) {
-            return toDetail(order);
+            return toDetail(order, viewer);
         }
         if (AdminRoles.isBranch(viewer.role())) {
             Long bound = viewer.branchId();
             if (bound == null || !bound.equals(order.getBranch().getId())) {
                 throw ApiException.forbidden("无权限");
             }
-            return toDetail(order);
+            return toDetail(order, viewer);
         }
         if (viewer.role() == Role.CUSTOMER) {
             if (!order.getUserId().equals(viewer.id())) {
                 throw ApiException.forbidden("不可查看他人订单");
             }
-            return toDetail(order);
+            return toDetail(order, viewer);
         }
         throw ApiException.forbidden("无权限");
     }
 
+    /** 待支付订单切换优惠券时的金额预览（不写库）。 */
+    public OrderCouponPreviewDto previewCoupon(AuthUser user, Long orderId, Long userCouponId) {
+        if (user.role() != Role.CUSTOMER) {
+            throw ApiException.forbidden("仅顾客可预览优惠券");
+        }
+        ShopOrder order = shopOrderRepository.findByIdAndUserIdWithDetails(orderId, user.id())
+                .orElseThrow(() -> ApiException.forbidden("不可操作他人订单"));
+        return orderCouponService.preview(order, user.id(), userCouponId);
+    }
+
     @Transactional
     public PayResultDto pay(AuthUser user, Long orderId) {
+        return pay(user, orderId, null);
+    }
+
+    @Transactional
+    public PayResultDto pay(AuthUser user, Long orderId, Long userCouponId) {
         if (user.role() != Role.CUSTOMER) {
             throw ApiException.forbidden("仅顾客可支付");
         }
@@ -526,18 +547,23 @@ public class OrderService {
             throw ApiException.conflict("订单状态不可支付");
         }
 
-        //算积分
-        int earned = pointsFromOrderTotal(order.getTotalAmount());
+        // 服务端重算券后实付，不信任客户端金额
+        OrderCouponService.CouponPricing pricing = orderCouponService.resolveForPay(order, user.id(), userCouponId);
+        int earned = pointsFromOrderTotal(pricing.payableAmount());
         Instant now = Instant.now();
 
-        //修改订单状态为制作中
-        int rows = shopOrderRepository.markPreparingIfStillPending(
+        // 先条件更新订单状态与金额快照，成功后再核销券，避免幂等返回时券已核销但订单未带券
+        int rows = shopOrderRepository.markPreparingWithPricingIfStillPending(
                 orderId,
                 user.id(),
                 OrderStatus.PENDING_PAYMENT,
                 OrderStatus.PREPARING,
                 now,
-                now
+                now,
+                pricing.subtotalAmount(),
+                pricing.couponDiscount(),
+                pricing.payableAmount(),
+                pricing.selectedUserCouponId()
         );
         if (rows == 0) {
             ShopOrder fresh = shopOrderRepository.findByIdAndUserIdWithDetails(orderId, user.id())
@@ -548,6 +574,9 @@ public class OrderService {
                 return new PayResultDto(fresh.getId(), fresh.getOrderNo(), fresh.getStatus().name(), true);
             }
             throw ApiException.conflict("订单状态不可支付");
+        }
+        if (pricing.selectedUserCouponId() != null) {
+            orderCouponService.redeemForPay(pricing.selectedUserCouponId(), user.id(), orderId);
         }
 
         //清空购物车
@@ -577,7 +606,7 @@ public class OrderService {
         ShopOrder existing = shopOrderRepository.findByIdWithDetails(orderId)
                 .orElseThrow(() -> ApiException.notFound("订单不存在"));
         if (existing.getStatus() == OrderStatus.PICKED_UP) {
-            return toDetail(existing);
+            return toDetail(existing, viewer);
         }
         Long branchId = existing.getBranch().getId();
         if (AdminRoles.isBranch(viewer.role()) && !viewer.branchId().equals(branchId)) {
@@ -658,7 +687,7 @@ public class OrderService {
         ShopOrder order = shopOrderRepository.findByIdAndUserIdWithDetails(orderId, user.id())
                 .orElseThrow(() -> ApiException.forbidden("不可操作他人订单"));
         if (order.getStatus() == OrderStatus.USER_CANCELLED_AFTER_PAY) {
-            return toDetail(order);
+            return toDetail(order, user);
         }
         if (order.getStatus() == OrderStatus.PICKED_UP) {
             throw ApiException.conflict("已取餐订单不可退单");
@@ -676,7 +705,9 @@ public class OrderService {
             throw ApiException.conflict("已超过支付后退单时限");
         }
         List<OrderItem> lines = order.getItems().stream().toList();
-        int earned = pointsFromOrderTotal(order.getTotalAmount());
+        // 按支付时落库的实付金额对称扣回积分
+        int earned = pointsFromOrderTotal(
+                order.getPayableAmount() != null ? order.getPayableAmount() : order.getTotalAmount());
         int rows = shopOrderRepository.markUserCancelledAfterPayIfStillInPrepQueue(
                 orderId,
                 user.id(),
@@ -690,18 +721,19 @@ public class OrderService {
             ShopOrder fresh = shopOrderRepository.findByIdAndUserIdWithDetails(orderId, user.id())
                     .orElseThrow(() -> ApiException.forbidden("不可操作他人订单"));
             if (fresh.getStatus() == OrderStatus.USER_CANCELLED_AFTER_PAY) {
-                return toDetail(fresh);
+                return toDetail(fresh, user);
             }
             throw ApiException.conflict("当前订单状态不可退单");
         }
         adjustUserPointsOrThrow(order.getUserId(), -earned, order.getOrderNo());
+        orderCouponService.restoreOnCancel(order);
         productInventoryService.releaseForOrderLines(order.getBranch().getId(), lines);
         revertPaidCartItemsAfterUserCancelledPaidOrder(orderId);
         notifyRankCancelledAfterPay(orderId);
         notifyPickupDequeue(orderId);
         ShopOrder result = shopOrderRepository.findByIdAndUserIdWithDetails(orderId, user.id())
                 .orElseThrow(() -> ApiException.forbidden("不可操作他人订单"));
-        return toDetail(result);
+        return toDetail(result, user);
     }
 
     /**
@@ -841,8 +873,8 @@ public class OrderService {
         }
     }
 
-    /** 顾客端/管理端展示用：填充预估取餐时刻、已取餐时刻及剩余等待分钟数。 */
-    private OrderDetailDto toDetail(ShopOrder o) {
+    /** 顾客端/管理端展示用：填充预估取餐时刻、券后金额及待支付默认可用券。 */
+    private OrderDetailDto toDetail(ShopOrder o, AuthUser viewer) {
         Hibernate.initialize(o.getItems());
         if (o.getBranch() != null) {
             Hibernate.initialize(o.getBranch());
@@ -872,12 +904,15 @@ public class OrderService {
         String cancelReason = o.getCancelReason() != null ? o.getCancelReason().name() : null;
         Long branchId = o.getBranch() != null ? o.getBranch().getId() : null;
         String branchName = o.getBranch() != null ? o.getBranch().getName() : null;
+
+        CouponDisplay coupon = resolveCouponDisplay(o, viewer);
+
         return new OrderDetailDto(
                 o.getId(),
                 o.getOrderNo(),
                 o.getUserId(),
                 o.getStatus().name(),
-                o.getTotalAmount(),
+                coupon.payableAmount(),
                 formatInstant(o.getCreatedAt()),
                 formatInstant(o.getUpdatedAt()),
                 paidAt,
@@ -891,8 +926,69 @@ public class OrderService {
                 pickedUpAt,
                 o.getPrepSecondsTotal(),
                 estimatedWaitMinutes,
-                items
+                items,
+                coupon.subtotalAmount(),
+                coupon.couponDiscount(),
+                coupon.payableAmount(),
+                coupon.selectedUserCouponId(),
+                coupon.selectedCouponTitle(),
+                coupon.availableCoupons()
         );
+    }
+
+    private record CouponDisplay(
+            BigDecimal subtotalAmount,
+            BigDecimal couponDiscount,
+            BigDecimal payableAmount,
+            Long selectedUserCouponId,
+            String selectedCouponTitle,
+            List<OrderCouponOptionDto> availableCoupons
+    ) {
+    }
+
+    /**
+     * 待支付 + 顾客本人：每次 GET 重算默认最优券（Q1 不记住手动选择）。
+     * 已支付及其他角色：读订单落库快照。
+     */
+    private CouponDisplay resolveCouponDisplay(ShopOrder o, AuthUser viewer) {
+        BigDecimal subtotal = orderCouponService.resolveSubtotal(o);
+        if (o.getStatus() == OrderStatus.PENDING_PAYMENT
+                && viewer != null
+                && viewer.role() == Role.CUSTOMER
+                && o.getUserId().equals(viewer.id())) {
+            List<UserCoupon> eligible = orderCouponService.listEligible(viewer.id(), subtotal);
+            UserCoupon best = orderCouponService.pickBest(eligible);
+            OrderCouponService.CouponPricing pricing = orderCouponService.computePricing(subtotal, best);
+            String title = best != null ? couponTitle(best) : null;
+            return new CouponDisplay(
+                    pricing.subtotalAmount(),
+                    pricing.couponDiscount(),
+                    pricing.payableAmount(),
+                    pricing.selectedUserCouponId(),
+                    title,
+                    orderCouponService.toOptionDtos(eligible)
+            );
+        }
+        OrderCouponService.CouponPricing snapshot = orderCouponService.pricingFromSnapshot(o);
+        String title = snapshot.selectedUserCouponId() != null
+                ? orderCouponService.resolveCouponTitleForOrder(o)
+                : null;
+        return new CouponDisplay(
+                snapshot.subtotalAmount(),
+                snapshot.couponDiscount(),
+                snapshot.payableAmount(),
+                snapshot.selectedUserCouponId(),
+                title,
+                List.of()
+        );
+    }
+
+    private static String couponTitle(UserCoupon uc) {
+        return uc.getCoupon() != null ? uc.getCoupon().getTitle() : "优惠券";
+    }
+
+    private OrderDetailDto toDetail(ShopOrder o) {
+        return toDetail(o, null);
     }
 
     private static String formatInstant(Instant i) {
@@ -1358,7 +1454,7 @@ public class OrderService {
             line.setOptionsSnapshot(buildOptionsSnapshot(p, lineReq, ctx.optionValuesById()));
             order.addItem(line);
         }
-        order.setTotalAmount(total);
+        order.initAmountFields(total);
         if (target == OrderStatus.PENDING_PAYMENT
                 || target == OrderStatus.PAID
                 || target == OrderStatus.PREPARING

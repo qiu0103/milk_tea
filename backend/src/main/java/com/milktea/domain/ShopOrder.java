@@ -49,6 +49,22 @@ public class ShopOrder {
     @Column(name = "total_amount", nullable = false, precision = 10, scale = 2)
     private BigDecimal totalAmount;
 
+    /** 商品原价合计（明细行 line_total 之和），创建订单时写入，待支付期间不变。 */
+    @Column(name = "subtotal_amount", nullable = false, precision = 10, scale = 2)
+    private BigDecimal subtotalAmount;
+
+    /** 支付时优惠券抵扣额快照；未用券为 0。 */
+    @Column(name = "coupon_discount_amount", nullable = false, precision = 10, scale = 2)
+    private BigDecimal couponDiscountAmount = BigDecimal.ZERO;
+
+    /** 顾客实付金额（券后应付）；待支付创建时等于 subtotal，支付时按券重算并固化。 */
+    @Column(name = "payable_amount", nullable = false, precision = 10, scale = 2)
+    private BigDecimal payableAmount;
+
+    /** 支付核销的用户优惠券 id；未用券为 null。 */
+    @Column(name = "user_coupon_id")
+    private Long userCouponId;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -125,6 +141,47 @@ public class ShopOrder {
 
     public void setTotalAmount(BigDecimal totalAmount) {
         this.totalAmount = totalAmount;
+    }
+
+    public BigDecimal getSubtotalAmount() {
+        return subtotalAmount;
+    }
+
+    public void setSubtotalAmount(BigDecimal subtotalAmount) {
+        this.subtotalAmount = subtotalAmount;
+    }
+
+    public BigDecimal getCouponDiscountAmount() {
+        return couponDiscountAmount;
+    }
+
+    public void setCouponDiscountAmount(BigDecimal couponDiscountAmount) {
+        this.couponDiscountAmount = couponDiscountAmount;
+    }
+
+    public BigDecimal getPayableAmount() {
+        return payableAmount;
+    }
+
+    public void setPayableAmount(BigDecimal payableAmount) {
+        this.payableAmount = payableAmount;
+    }
+
+    public Long getUserCouponId() {
+        return userCouponId;
+    }
+
+    public void setUserCouponId(Long userCouponId) {
+        this.userCouponId = userCouponId;
+    }
+
+    /** 创建订单或导入时一次性初始化金额字段（原价 = 实付，无券抵扣）。 */
+    public void initAmountFields(BigDecimal subtotal) {
+        this.subtotalAmount = subtotal;
+        this.couponDiscountAmount = BigDecimal.ZERO;
+        this.payableAmount = subtotal;
+        this.totalAmount = subtotal;
+        this.userCouponId = null;
     }
 
     public Instant getCreatedAt() {
