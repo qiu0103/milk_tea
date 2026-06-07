@@ -5,6 +5,7 @@ import com.milktea.domain.User;
 import com.milktea.repository.UserRepository;
 import com.milktea.security.AuthUser;
 import com.milktea.security.JwtService;
+import com.milktea.service.promo.PromoGiftService;
 import com.milktea.web.dto.CustomerMeDto;
 import com.milktea.web.dto.LoginRequest;
 import com.milktea.web.dto.LoginResponse;
@@ -15,6 +16,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
+
 @Service
 public class AuthService {
 
@@ -22,17 +25,20 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final UserPointService userPointService;
+    private final PromoGiftService promoGiftService;
 
     public AuthService(
             UserRepository userRepository,
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
-            UserPointService userPointService
+            UserPointService userPointService,
+            PromoGiftService promoGiftService
     ) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.userPointService = userPointService;
+        this.promoGiftService = promoGiftService;
     }
 
     @Transactional
@@ -49,6 +55,7 @@ public class AuthService {
         return new UserBriefDto(u.getId(), u.getUsername(), u.getRole().name(), null);
     }
 
+    @Transactional
     public LoginResponse login(LoginRequest req) {
         User u = userRepository.findFetchedForLogin(req.username())
                 .orElseThrow(() -> ApiException.badRequest("用户名或密码错误"));
@@ -57,6 +64,13 @@ public class AuthService {
         }
         if (!passwordEncoder.matches(req.password(), u.getPasswordHash())) {
             throw ApiException.badRequest("用户名或密码错误");
+        }
+        // 回流判定用「更新前」的 last_login_at 写入 Redis，再更新为本次登录时间（PROMO-S-01/03）
+        if (u.getRole() == Role.CUSTOMER) {
+            Instant previousLastLogin = u.getLastLoginAt();
+            promoGiftService.cachePreviousLogin(u.getId(), previousLastLogin);
+            u.setLastLoginAt(Instant.now());
+            userRepository.save(u);
         }
         return issueLoginResponse(u);
     }

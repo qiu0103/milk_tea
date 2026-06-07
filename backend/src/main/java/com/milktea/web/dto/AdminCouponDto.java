@@ -1,5 +1,6 @@
 package com.milktea.web.dto;
 
+import com.milktea.domain.CouponIssueChannel;
 import com.milktea.domain.CouponShelfStatus;
 
 import java.math.BigDecimal;
@@ -14,6 +15,7 @@ public record AdminCouponDto(
         LocalDate validUntil,
         Instant listedAt,
         CouponShelfStatus status,
+        CouponIssueChannel issueChannel,
         Instant createdAt,
         Instant updatedAt
 ) {

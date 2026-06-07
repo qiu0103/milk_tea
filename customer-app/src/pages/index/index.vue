@@ -38,6 +38,13 @@
       <view class="empty" v-if="!loading && !list.length">暂无商品，请管理员上架</view>
     </view>
 
+    <PromoCouponPopup
+      :visible="promoVisible"
+      :campaign="promoCampaign"
+      :coupon="promoCoupon"
+      @close="closePromo"
+    />
+
     <view v-if="dockVisible" class="dock safe-bottom">
       <view class="dock-info">
         <text class="dock-label">合计</text>
@@ -55,6 +62,8 @@ import { request, showApiError } from '../../utils/request'
 import { resolveMediaUrl } from '../../utils/media'
 import { fetchCart, cartTotalAmount, cartItemCount } from '../../utils/cart'
 import { getBranchId, getBranchName } from '../../utils/branch'
+import { tryShowPromoPopup } from '../../utils/promo'
+import PromoCouponPopup from '../../components/PromoCouponPopup.vue'
 
 const list = ref([])
 const page = ref(0)
@@ -65,6 +74,9 @@ const defaultImg =
 
 const cartLines = ref([])
 const branchName = ref('')
+const promoVisible = ref(false)
+const promoCampaign = ref('')
+const promoCoupon = ref(null)
 
 const cartTotal = computed(() => cartTotalAmount(cartLines.value))
 const dockVisible = computed(() => cartLines.value.length > 0)
@@ -115,8 +127,18 @@ onShow(async () => {
   await refreshCart()
   page.value = 0
   last.value = false
-  await load(true)
+  // 商品列表与赠券弹窗并行加载，不阻塞首页（PROMO-C-01 / PROMO-NF-01）
+  load(true)
+  tryShowPromoPopup((data) => {
+    promoCampaign.value = data.campaign
+    promoCoupon.value = data.coupon
+    promoVisible.value = true
+  })
 })
+
+function closePromo() {
+  promoVisible.value = false
+}
 
 onReachBottom(() => {
   if (!last.value && !loading.value) load(false)

@@ -6,6 +6,9 @@
     <el-table :data="rows" v-loading="loading" border stripe>
       <el-table-column prop="id" label="ID" width="72" />
       <el-table-column prop="title" label="名称" min-width="140" />
+      <el-table-column label="发放渠道" width="120">
+        <template #default="{ row }">{{ issueChannelLabel(row.issueChannel) }}</template>
+      </el-table-column>
       <el-table-column prop="deductAmount" label="减免金额" width="110" />
       <el-table-column prop="pointsRequired" label="所需积分" width="100" />
       <el-table-column label="截止日" width="120">
@@ -48,6 +51,13 @@
 
     <el-dialog v-model="dialog" :title="editing ? '编辑优惠券' : '新增优惠券'" width="520px" @closed="resetForm">
       <el-form :model="form" label-width="100px">
+        <el-form-item label="发放渠道" required>
+          <el-select v-model="form.issueChannel" style="width: 100%" @change="onIssueChannelChange">
+            <el-option label="积分商城兑换" value="POINTS_MALL" />
+            <el-option label="新人赠送" value="NEW_USER_GIFT" />
+            <el-option label="回流赠送" value="RETURN_USER_GIFT" />
+          </el-select>
+        </el-form-item>
         <el-form-item label="展示名称" required>
           <el-input v-model="form.title" maxlength="128" show-word-limit />
         </el-form-item>
@@ -55,7 +65,14 @@
           <el-input-number v-model="form.deductAmount" :min="0.01" :precision="2" :step="1" />
         </el-form-item>
         <el-form-item label="所需积分" required>
-          <el-input-number v-model="form.pointsRequired" :min="1" :step="1" :precision="0" />
+          <el-input-number
+            v-model="form.pointsRequired"
+            :min="isGiftChannel ? 0 : 1"
+            :max="isGiftChannel ? 0 : undefined"
+            :disabled="isGiftChannel"
+            :step="1"
+            :precision="0"
+          />
         </el-form-item>
         <el-form-item label="截止日期" required>
           <el-date-picker v-model="form.validUntil" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" />
@@ -85,7 +102,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import api, { reportApiError } from '../api/client'
 import { formatDate, formatDateTime } from '../utils/datetime'
@@ -106,8 +123,27 @@ const form = ref({
   pointsRequired: 1,
   validUntil: '',
   listedAt: '',
-  status: 'OFF_SHELF'
+  status: 'OFF_SHELF',
+  issueChannel: 'POINTS_MALL'
 })
+
+const isGiftChannel = computed(
+  () => form.value.issueChannel === 'NEW_USER_GIFT' || form.value.issueChannel === 'RETURN_USER_GIFT'
+)
+
+function issueChannelLabel(ch) {
+  if (ch === 'NEW_USER_GIFT') return '新人赠送'
+  if (ch === 'RETURN_USER_GIFT') return '回流赠送'
+  return '积分商城'
+}
+
+function onIssueChannelChange() {
+  if (isGiftChannel.value) {
+    form.value.pointsRequired = 0
+  } else if (form.value.pointsRequired < 1) {
+    form.value.pointsRequired = 1
+  }
+}
 
 function resetForm() {
   editing.value = false
@@ -118,7 +154,8 @@ function resetForm() {
     pointsRequired: 1,
     validUntil: '',
     listedAt: '',
-    status: 'OFF_SHELF'
+    status: 'OFF_SHELF',
+    issueChannel: 'POINTS_MALL'
   }
 }
 
@@ -160,7 +197,8 @@ function openEdit(row) {
     pointsRequired: row.pointsRequired,
     validUntil: formatDate(row.validUntil),
     listedAt: formatDateTime(row.listedAt).replace(' ', 'T') + ':00',
-    status: row.status
+    status: row.status,
+    issueChannel: row.issueChannel || 'POINTS_MALL'
   }
   dialog.value = true
 }
@@ -174,6 +212,9 @@ async function save() {
     ElMessage.warning('请选择截止日期')
     return
   }
+  if (isGiftChannel.value) {
+    form.value.pointsRequired = 0
+  }
   saving.value = true
   const body = {
     title: form.value.title.trim(),
@@ -181,7 +222,8 @@ async function save() {
     pointsRequired: form.value.pointsRequired,
     validUntil: form.value.validUntil,
     listedAt: listedAtToIso(form.value.listedAt),
-    status: form.value.status
+    status: form.value.status,
+    issueChannel: form.value.issueChannel
   }
   try {
     if (editing.value) {

@@ -1,6 +1,7 @@
 package com.milktea.service;
 
 import com.milktea.domain.Coupon;
+import com.milktea.domain.CouponIssueChannel;
 import com.milktea.domain.CouponShelfStatus;
 import com.milktea.repository.CouponRepository;
 import com.milktea.web.dto.AdminCouponDto;
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.List;
 
 @Service
 @Transactional(readOnly = true)
@@ -40,6 +42,7 @@ public class CouponAdminService {
         apply(c, req);
         c.setCreatedAt(Instant.now());
         c.setUpdatedAt(Instant.now());
+        offShelfSameChannelIfNeeded(c, null);
         couponRepository.save(c);
         return toDto(c);
     }
@@ -49,6 +52,7 @@ public class CouponAdminService {
         Coupon c = couponRepository.findById(id).orElseThrow(() -> ApiException.notFound("优惠券不存在"));
         apply(c, req);
         c.setUpdatedAt(Instant.now());
+        offShelfSameChannelIfNeeded(c, id);
         couponRepository.save(c);
         return toDto(c);
     }
@@ -58,17 +62,54 @@ public class CouponAdminService {
         Coupon c = couponRepository.findById(id).orElseThrow(() -> ApiException.notFound("优惠券不存在"));
         c.setStatus(status);
         c.setUpdatedAt(Instant.now());
+        if (status == CouponShelfStatus.ON_SHELF) {
+            offShelfSameChannelIfNeeded(c, id);
+        }
         couponRepository.save(c);
         return toDto(c);
     }
 
-    private static void apply(Coupon c, AdminCouponUpsertRequest req) {
+    private void apply(Coupon c, AdminCouponUpsertRequest req) {
+        validateIssueChannel(req.issueChannel(), req.pointsRequired());
         c.setTitle(req.title().trim());
         c.setDeductAmount(req.deductAmount());
         c.setPointsRequired(req.pointsRequired());
         c.setValidUntil(req.validUntil());
         c.setListedAt(req.listedAt());
         c.setStatus(req.status());
+        c.setIssueChannel(req.issueChannel());
+    }
+
+    /** R-12：同一发放渠道同时仅允许 1 张上架券 */
+    private void offShelfSameChannelIfNeeded(Coupon target, Long excludeId) {
+        if (target.getStatus() != CouponShelfStatus.ON_SHELF) {
+            return;
+        }
+        CouponIssueChannel channel = target.getIssueChannel();
+        if (channel == CouponIssueChannel.POINTS_MALL) {
+            return;
+        }
+        List<Coupon> onShelf = couponRepository.findByIssueChannelAndStatus(channel, CouponShelfStatus.ON_SHELF);
+        Instant now = Instant.now();
+        for (Coupon other : onShelf) {
+            if (excludeId != null && other.getId().equals(excludeId)) {
+                continue;
+            }
+            other.setStatus(CouponShelfStatus.OFF_SHELF);
+            other.setUpdatedAt(now);
+        }
+    }
+
+    private static void validateIssueChannel(CouponIssueChannel channel, int pointsRequired) {
+        if (channel == CouponIssueChannel.POINTS_MALL) {
+            if (pointsRequired < 1) {
+                throw ApiException.badRequest("积分商城兑换券所需积分须 ≥ 1");
+            }
+            return;
+        }
+        if (pointsRequired != 0) {
+            throw ApiException.badRequest("赠送券所需积分须为 0");
+        }
     }
 
     private static AdminCouponDto toDto(Coupon c) {
@@ -80,6 +121,7 @@ public class CouponAdminService {
                 c.getValidUntil(),
                 c.getListedAt(),
                 c.getStatus(),
+                c.getIssueChannel(),
                 c.getCreatedAt(),
                 c.getUpdatedAt()
         );

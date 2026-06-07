@@ -40,6 +40,11 @@ public class Coupon {
     @Column(nullable = false, length = 16)
     private CouponShelfStatus status = CouponShelfStatus.OFF_SHELF;
 
+    /** 发放渠道：积分商城 / 新人赠送 / 回流赠送 */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "issue_channel", nullable = false, length = 32)
+    private CouponIssueChannel issueChannel = CouponIssueChannel.POINTS_MALL;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -116,5 +121,13 @@ public class Coupon {
 
     public void setUpdatedAt(Instant updatedAt) {
         this.updatedAt = updatedAt;
+    }
+
+    public CouponIssueChannel getIssueChannel() {
+        return issueChannel;
+    }
+
+    public void setIssueChannel(CouponIssueChannel issueChannel) {
+        this.issueChannel = issueChannel;
     }
 }

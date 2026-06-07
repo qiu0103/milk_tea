@@ -1,12 +1,14 @@
 package com.milktea.service;
 
 import com.milktea.domain.Coupon;
+import com.milktea.domain.CouponIssueChannel;
 import com.milktea.domain.CouponShelfStatus;
 import com.milktea.domain.ExchangeTargetType;
 import com.milktea.domain.PointChangeType;
 import com.milktea.domain.PointsExchange;
 import com.milktea.domain.User;
 import com.milktea.domain.UserCoupon;
+import com.milktea.domain.UserCouponObtainSource;
 import com.milktea.domain.UserCouponStatus;
 import com.milktea.repository.CouponRepository;
 import com.milktea.repository.PointsExchangeRepository;
@@ -77,8 +79,10 @@ public class PointsMallService {
     public List<ExchangeableCouponDto> listExchangeableCoupons(AuthUser user) {
         ensureCustomer(user);
         LocalDate today = LocalDate.now(BUSINESS_ZONE);
+        // 仅积分商城渠道可兑换，赠送券不出现（R-11）
         return couponRepository
-                .findByStatusAndValidUntilGreaterThanEqualOrderByListedAtDesc(CouponShelfStatus.ON_SHELF, today)
+                .findByIssueChannelAndStatusAndValidUntilGreaterThanEqualOrderByListedAtDesc(
+                        CouponIssueChannel.POINTS_MALL, CouponShelfStatus.ON_SHELF, today)
                 .stream()
                 .map(this::toExchangeableDto)
                 .toList();
@@ -147,14 +151,7 @@ public class PointsMallService {
                 "兑换优惠券：" + coupon.getTitle()
         );
 
-        UserCoupon uc = new UserCoupon();
-        uc.setUser(owner);
-        uc.setCoupon(coupon);
-        uc.setStatus(UserCouponStatus.UNUSED);
-        uc.setDeductAmountSnapshot(coupon.getDeductAmount());
-        uc.setValidUntilSnapshot(coupon.getValidUntil());
-        uc.setObtainedAt(now);
-        userCouponRepository.save(uc);
+        UserCoupon uc = createUserCouponSnapshot(owner, coupon, UserCouponObtainSource.REDEEM, now);
         orderCouponService.invalidateEligibleCache(user.id());
 
         PointsExchange ex = new PointsExchange();
@@ -169,6 +166,27 @@ public class PointsMallService {
 
         int remaining = userPointService.getTotalPointsOrMigrate(user.id());
         return new RedeemCouponResponse(exchangeNo, remaining);
+    }
+
+    /**
+     * 写入用户券快照（积分兑换与弹窗赠送共用，R-07 赠送不扣积分）。
+     */
+    @Transactional
+    public UserCoupon createUserCouponSnapshot(
+            User owner,
+            Coupon coupon,
+            UserCouponObtainSource source,
+            Instant now
+    ) {
+        UserCoupon uc = new UserCoupon();
+        uc.setUser(owner);
+        uc.setCoupon(coupon);
+        uc.setObtainSource(source);
+        uc.setStatus(UserCouponStatus.UNUSED);
+        uc.setDeductAmountSnapshot(coupon.getDeductAmount());
+        uc.setValidUntilSnapshot(coupon.getValidUntil());
+        uc.setObtainedAt(now);
+        return userCouponRepository.save(uc);
     }
 
     private MyCouponDto toMyCouponDto(UserCoupon uc, LocalDate today) {

@@ -1,6 +1,7 @@
 package com.milktea.config;
 
 import com.milktea.domain.Coupon;
+import com.milktea.domain.CouponIssueChannel;
 import com.milktea.domain.CouponShelfStatus;
 import com.milktea.repository.CouponRepository;
 import org.slf4j.Logger;
@@ -14,7 +15,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * 启动时幂等写入蜜雪冰城风格测试优惠券。
+ * 启动时幂等写入蜜雪冰城风格测试优惠券（含新人/回流赠送券种子）。
  */
 @Service
 public class MixueTestCouponSeedService {
@@ -26,22 +27,26 @@ public class MixueTestCouponSeedService {
             BigDecimal deductAmount,
             int pointsRequired,
             LocalDate validUntil,
-            CouponShelfStatus status
+            CouponShelfStatus status,
+            CouponIssueChannel issueChannel
     ) {}
 
     private static List<SeedCoupon> buildCatalog(LocalDate today) {
         LocalDate farFuture = today.plusYears(1);
         return List.of(
-                new SeedCoupon("新人专享1元券", bd("1.00"), 50, farFuture, CouponShelfStatus.ON_SHELF),
-                new SeedCoupon("冰鲜柠檬水专享券", bd("2.00"), 80, farFuture, CouponShelfStatus.ON_SHELF),
-                new SeedCoupon("满10减2", bd("2.00"), 100, farFuture, CouponShelfStatus.ON_SHELF),
-                new SeedCoupon("满15减3", bd("3.00"), 150, farFuture, CouponShelfStatus.ON_SHELF),
-                new SeedCoupon("满20减5", bd("5.00"), 200, farFuture, CouponShelfStatus.ON_SHELF),
-                new SeedCoupon("满30减8", bd("8.00"), 300, farFuture, CouponShelfStatus.ON_SHELF),
-                new SeedCoupon("圣代品类5折券", bd("3.00"), 120, farFuture, CouponShelfStatus.ON_SHELF),
-                new SeedCoupon("咖啡品类满减券", bd("3.00"), 130, farFuture, CouponShelfStatus.ON_SHELF),
-                new SeedCoupon("生日特权券", bd("5.00"), 0, farFuture, CouponShelfStatus.ON_SHELF),
-                new SeedCoupon("超值免单券", bd("10.00"), 500, farFuture, CouponShelfStatus.ON_SHELF)
+                new SeedCoupon("新人专享1元券", bd("1.00"), 50, farFuture, CouponShelfStatus.ON_SHELF, CouponIssueChannel.POINTS_MALL),
+                new SeedCoupon("冰鲜柠檬水专享券", bd("2.00"), 80, farFuture, CouponShelfStatus.ON_SHELF, CouponIssueChannel.POINTS_MALL),
+                new SeedCoupon("满10减2", bd("2.00"), 100, farFuture, CouponShelfStatus.ON_SHELF, CouponIssueChannel.POINTS_MALL),
+                new SeedCoupon("满15减3", bd("3.00"), 150, farFuture, CouponShelfStatus.ON_SHELF, CouponIssueChannel.POINTS_MALL),
+                new SeedCoupon("满20减5", bd("5.00"), 200, farFuture, CouponShelfStatus.ON_SHELF, CouponIssueChannel.POINTS_MALL),
+                new SeedCoupon("满30减8", bd("8.00"), 300, farFuture, CouponShelfStatus.ON_SHELF, CouponIssueChannel.POINTS_MALL),
+                new SeedCoupon("圣代品类5折券", bd("3.00"), 120, farFuture, CouponShelfStatus.ON_SHELF, CouponIssueChannel.POINTS_MALL),
+                new SeedCoupon("咖啡品类满减券", bd("3.00"), 130, farFuture, CouponShelfStatus.ON_SHELF, CouponIssueChannel.POINTS_MALL),
+                new SeedCoupon("生日特权券", bd("5.00"), 0, farFuture, CouponShelfStatus.OFF_SHELF, CouponIssueChannel.POINTS_MALL),
+                new SeedCoupon("超值免单券", bd("10.00"), 500, farFuture, CouponShelfStatus.ON_SHELF, CouponIssueChannel.POINTS_MALL),
+                // 自动赠券弹窗演示券（R-06）
+                new SeedCoupon("新人专享5元券", bd("5.00"), 0, farFuture, CouponShelfStatus.ON_SHELF, CouponIssueChannel.NEW_USER_GIFT),
+                new SeedCoupon("欢迎回来3元券", bd("3.00"), 0, farFuture, CouponShelfStatus.ON_SHELF, CouponIssueChannel.RETURN_USER_GIFT)
         );
     }
 
@@ -65,6 +70,7 @@ public class MixueTestCouponSeedService {
                 c.setValidUntil(seed.validUntil());
                 c.setListedAt(Instant.now());
                 c.setStatus(seed.status());
+                c.setIssueChannel(seed.issueChannel());
                 c.setCreatedAt(Instant.now());
                 c.setUpdatedAt(Instant.now());
                 couponRepository.save(c);

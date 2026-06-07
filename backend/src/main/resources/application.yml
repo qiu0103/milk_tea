@@ -33,7 +33,7 @@ spring:
     init:
       mode: always
       continue-on-error: true
-      schema-locations: classpath:db/migrate-order-status-to-varchar.sql,classpath:db/migrate-users-points.sql,classpath:db/migrate-user-point.sql,classpath:db/migrate-branch.sql,classpath:db/migrate-seed-products.sql,classpath:db/migrate-branch-daily-top-index.sql,classpath:db/migrate-pickup-estimate.sql,classpath:db/migrate-product-tags.sql,classpath:db/migrate-column-comments.sql,classpath:db/migrate-order-coupon.sql,classpath:db/migrate-user-coupon-index.sql
+      schema-locations: classpath:db/migrate-order-status-to-varchar.sql,classpath:db/migrate-users-points.sql,classpath:db/migrate-user-point.sql,classpath:db/migrate-branch.sql,classpath:db/migrate-seed-products.sql,classpath:db/migrate-branch-daily-top-index.sql,classpath:db/migrate-pickup-estimate.sql,classpath:db/migrate-product-tags.sql,classpath:db/migrate-column-comments.sql,classpath:db/migrate-order-coupon.sql,classpath:db/migrate-user-coupon-index.sql,classpath:db/migrate-promo-gift.sql
       data-locations: classpath:db/seed-product-tags.sql
   data:
     redis:
@@ -119,6 +119,11 @@ milktea:
 
   coupon:
     eligible-cache-ttl-seconds: ${MILKTEA_COUPON_ELIGIBLE_CACHE_TTL_SECONDS:45}
+
+  promo:
+    return-inactive-days: 3
+    cache-previous-login-ttl: 10m
+    popup-redis-ttl: 25h
 
   idempotency:
     redis:

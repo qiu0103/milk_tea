@@ -45,6 +45,10 @@ public class User {
     @Column(nullable = false)
     private int points = 0;
 
+    /** 上次登录成功时间；注册时为 null，用于回流赠券自然日判定。 */
+    @Column(name = "last_login_at")
+    private Instant lastLoginAt;
+
     public Long getId() {
         return id;
     }
@@ -99,5 +103,13 @@ public class User {
 
     public void setPoints(int points) {
         this.points = points;
+    }
+
+    public Instant getLastLoginAt() {
+        return lastLoginAt;
+    }
+
+    public void setLastLoginAt(Instant lastLoginAt) {
+        this.lastLoginAt = lastLoginAt;
     }
 }

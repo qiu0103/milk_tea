@@ -48,6 +48,11 @@ public class UserCoupon {
     @Column(name = "used_order_id")
     private Long usedOrderId;
 
+    /** 获取来源：积分兑换或弹窗赠送 */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "obtain_source", nullable = false, length = 32)
+    private UserCouponObtainSource obtainSource = UserCouponObtainSource.REDEEM;
+
     public Long getId() {
         return id;
     }
@@ -106,5 +111,13 @@ public class UserCoupon {
 
     public void setUsedOrderId(Long usedOrderId) {
         this.usedOrderId = usedOrderId;
+    }
+
+    public UserCouponObtainSource getObtainSource() {
+        return obtainSource;
+    }
+
+    public void setObtainSource(UserCouponObtainSource obtainSource) {
+        this.obtainSource = obtainSource;
     }
 }
