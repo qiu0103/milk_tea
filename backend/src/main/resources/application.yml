@@ -127,6 +127,13 @@ milktea:
       pay-ttl: 24h
       processing-ttl: 60s
 
+  pay:
+    side-effect:
+      pool-size: 4
+
+  cart:
+    pay-reconcile-interval-ms: 10000
+
   pickup:
     product-prep-key: "milktea:product:prep"
     branch-queue-key-prefix: "milktea:branch:"

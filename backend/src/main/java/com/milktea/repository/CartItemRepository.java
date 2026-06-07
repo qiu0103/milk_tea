@@ -3,6 +3,7 @@ package com.milktea.repository;
 import com.milktea.domain.CartItem;
 import com.milktea.domain.CartItemStatus;
 import com.milktea.domain.OrderStatus;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -72,6 +73,18 @@ public interface CartItemRepository extends JpaRepository<CartItem, Long> {
             String selectedOptionValueIdsJson,
             CartItemStatus status
     );
+
+    /** 已支付订单上仍为待支付态的购物车行，供补偿任务扫描。 */
+    @Query("""
+            SELECT DISTINCT c.shopOrder.id FROM CartItem c
+            WHERE c.status = :pendingPayment
+              AND c.shopOrder.status IN :paidLikeStatuses
+            ORDER BY c.shopOrder.id ASC
+            """)
+    List<Long> findOrderIdsWithPendingPaymentCartOnPaidOrders(
+            @Param("pendingPayment") CartItemStatus pendingPayment,
+            @Param("paidLikeStatuses") Collection<OrderStatus> paidLikeStatuses,
+            Pageable pageable);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE CartItem c SET c.status = :paid, c.updatedAt = :now WHERE c.shopOrder.id = :orderId AND c.status <> :paid")

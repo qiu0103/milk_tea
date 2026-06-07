@@ -51,6 +51,7 @@ import com.alibaba.excel.context.AnalysisContext;
 import com.alibaba.excel.exception.ExcelAnalysisException;
 import com.alibaba.excel.event.AnalysisEventListener;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -97,6 +98,7 @@ import java.util.Set;
 import java.util.Comparator;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.concurrent.Executor;
 import java.util.stream.Collectors;
 
 @Service
@@ -151,6 +153,8 @@ public class OrderService {
     private final PickupQueueProperties pickupQueueProperties;
     private final OrderCouponService orderCouponService;
     private final CouponSettlementMetrics couponSettlementMetrics;
+    private final Executor paySideEffectExecutor;
+    private final CartPaymentSideEffectService cartPaymentSideEffectService;
 
     public OrderService(
             ShopOrderRepository shopOrderRepository,
@@ -171,7 +175,9 @@ public class OrderService {
             OrderNoGenerator orderNoGenerator,
             PickupQueueProperties pickupQueueProperties,
             OrderCouponService orderCouponService,
-            CouponSettlementMetrics couponSettlementMetrics
+            CouponSettlementMetrics couponSettlementMetrics,
+            @Qualifier("paySideEffectExecutor") Executor paySideEffectExecutor,
+            CartPaymentSideEffectService cartPaymentSideEffectService
     ) {
         this.shopOrderRepository = shopOrderRepository;
         this.cartItemRepository = cartItemRepository;
@@ -198,6 +204,8 @@ public class OrderService {
         this.pickupQueueProperties = pickupQueueProperties;
         this.orderCouponService = orderCouponService;
         this.couponSettlementMetrics = couponSettlementMetrics;
+        this.paySideEffectExecutor = paySideEffectExecutor;
+        this.cartPaymentSideEffectService = cartPaymentSideEffectService;
     }
 
     private void afterCommit(Runnable action) {
@@ -238,6 +246,17 @@ public class OrderService {
                 log.warn("Pickup estimate after commit failed: orderId={}", orderId, ex);
             }
         });
+    }
+
+    /** 事务 commit 后在线程池中异步将购物车行标为 PAID。 */
+    private void scheduleCartPaidAfterPayment(long orderId) {
+        afterCommit(() -> paySideEffectExecutor.execute(() -> {
+            try {
+                cartPaymentSideEffectService.markPaidIfOrderInPrepQueue(orderId);
+            } catch (Exception ex) {
+                log.warn("Cart mark paid after commit failed: orderId={}", orderId, ex);
+            }
+        }));
     }
 
     /** 事务提交后从 Redis 制作队列出队（确认已取餐 / 支付后退单）。 */
@@ -319,7 +338,7 @@ public class OrderService {
                 shopOrderRepository.save(o);
             } else if (OrderStatuses.isPaidLike(o.getStatus())) {
                 // 购物车行未及时标为 PAID 时与用户端展示不一致：对齐后这些行将不再出现在下单候选中
-                markCartItemsPaidForOrder(oid);
+                cartPaymentSideEffectService.markPaidIfOrderInPrepQueue(oid);
             } else {
                 // CANCELLED / USER_CANCELLED_AFTER_PAY 等：仅解绑购物车，不再动库存（关单时已处理）
                 revertCartItemsForCancelledOrder(oid);
@@ -555,7 +574,7 @@ public class OrderService {
 
         //判断是否把订单放入队列了
         if (OrderStatuses.isInPrepQueue(order.getStatus())) {
-            markCartItemsPaidForOrder(orderId);
+            scheduleCartPaidAfterPayment(orderId);
             schedulePickupEstimateAfterPayment(orderId);
             return new PayResultDto(order.getId(), order.getOrderNo(), order.getStatus().name(), true);
         }
@@ -585,7 +604,7 @@ public class OrderService {
             ShopOrder fresh = shopOrderRepository.findByIdAndUserIdWithDetails(orderId, user.id())
                     .orElseThrow(() -> ApiException.forbidden("不可操作他人订单"));
             if (OrderStatuses.isInPrepQueue(fresh.getStatus())) {
-                markCartItemsPaidForOrder(orderId);
+                scheduleCartPaidAfterPayment(orderId);
                 schedulePickupEstimateAfterPayment(orderId);
                 return new PayResultDto(fresh.getId(), fresh.getOrderNo(), fresh.getStatus().name(), true);
             }
@@ -596,8 +615,7 @@ public class OrderService {
             orderCouponService.redeemForPay(pricing.selectedUserCouponId(), user.id(), orderId);
         }
 
-        //清空购物车
-        markCartItemsPaidForOrder(orderId);
+        scheduleCartPaidAfterPayment(orderId);
 
         //算积分
         adjustUserPointsOrThrow(order.getUserId(), earned, order.getOrderNo());
@@ -745,6 +763,7 @@ public class OrderService {
         adjustUserPointsOrThrow(order.getUserId(), -earned, order.getOrderNo());
         orderCouponService.restoreOnCancel(order);
         productInventoryService.releaseForOrderLines(order.getBranch().getId(), lines);
+        revertCartItemsForCancelledOrder(orderId);
         revertPaidCartItemsAfterUserCancelledPaidOrder(orderId);
         notifyRankCancelledAfterPay(orderId);
         notifyPickupDequeue(orderId);
@@ -793,11 +812,6 @@ public class OrderService {
         } catch (JsonProcessingException e) {
             throw ApiException.badRequest("购物车选项数据无效");
         }
-    }
-
-    private void markCartItemsPaidForOrder(Long orderId) {
-        Instant now = Instant.now();
-        cartItemRepository.updateCartItemsToPaidForOrder(orderId, CartItemStatus.PAID, now);
     }
 
     /** 已支付订单被用户限时退单后，恢复购物车行为 PAID 的行 */
