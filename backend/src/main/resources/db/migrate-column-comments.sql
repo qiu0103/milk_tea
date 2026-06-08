@@ -10,6 +10,7 @@ ALTER TABLE users MODIFY COLUMN role VARCHAR(32) NOT NULL COMMENT '角色：CUST
 ALTER TABLE users MODIFY COLUMN branch_id BIGINT NULL COMMENT '绑定网点 ID（ADMIN_BRANCH 必填）';
 ALTER TABLE users MODIFY COLUMN created_at DATETIME(6) NOT NULL COMMENT '账号创建时间';
 ALTER TABLE users MODIFY COLUMN points INT NOT NULL DEFAULT 0 COMMENT '消费积分余额（legacy，新逻辑见 user_point）';
+ALTER TABLE users MODIFY COLUMN last_login_at DATETIME(6) NULL COMMENT '上次登录时间（赠券回流判定）';
 
 -- ========== branches ==========
 ALTER TABLE branches COMMENT = '奶茶分店/网点';
@@ -136,6 +137,7 @@ ALTER TABLE coupon MODIFY COLUMN points_required INT NOT NULL COMMENT '兑换所
 ALTER TABLE coupon MODIFY COLUMN valid_until DATE NOT NULL COMMENT '有效期截止日期';
 ALTER TABLE coupon MODIFY COLUMN listed_at DATETIME(6) NOT NULL COMMENT '上架时间';
 ALTER TABLE coupon MODIFY COLUMN status VARCHAR(16) NOT NULL COMMENT '上架状态：ON_SHELF/OFF_SHELF';
+ALTER TABLE coupon MODIFY COLUMN issue_channel VARCHAR(32) NOT NULL DEFAULT 'POINTS_MALL' COMMENT '发放渠道：POINTS_MALL/PROMO_NEW_USER/PROMO_RETURN_USER';
 ALTER TABLE coupon MODIFY COLUMN created_at DATETIME(6) NOT NULL COMMENT '创建时间';
 ALTER TABLE coupon MODIFY COLUMN updated_at DATETIME(6) NOT NULL COMMENT '最后更新时间';
 
@@ -149,6 +151,7 @@ ALTER TABLE user_coupon MODIFY COLUMN deduct_amount_snapshot DECIMAL(10,2) NOT N
 ALTER TABLE user_coupon MODIFY COLUMN valid_until_snapshot DATE NOT NULL COMMENT '领取时有效期截止日期快照';
 ALTER TABLE user_coupon MODIFY COLUMN obtained_at DATETIME(6) NOT NULL COMMENT '领取/兑换时间';
 ALTER TABLE user_coupon MODIFY COLUMN used_order_id BIGINT NULL COMMENT '核销订单 ID';
+ALTER TABLE user_coupon MODIFY COLUMN obtain_source VARCHAR(32) NOT NULL DEFAULT 'REDEEM' COMMENT '获取来源：REDEEM/PROMO_NEW_USER/PROMO_RETURN_USER';
 
 -- ========== points_exchange ==========
 ALTER TABLE points_exchange COMMENT = '积分兑换流水';
@@ -177,3 +180,23 @@ ALTER TABLE user_point_log MODIFY COLUMN related_no VARCHAR(64) NOT NULL COMMENT
 ALTER TABLE user_point_log MODIFY COLUMN balance_after INT NULL COMMENT '变动后余额快照';
 ALTER TABLE user_point_log MODIFY COLUMN remark VARCHAR(255) NULL COMMENT '备注说明';
 ALTER TABLE user_point_log MODIFY COLUMN created_at DATETIME(6) NOT NULL COMMENT '记录时间';
+
+-- ========== user_promo_popup_log ==========
+ALTER TABLE user_promo_popup_log COMMENT = '赠券弹窗频控与关闭/领取审计';
+ALTER TABLE user_promo_popup_log MODIFY COLUMN id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键';
+ALTER TABLE user_promo_popup_log MODIFY COLUMN user_id BIGINT NOT NULL COMMENT '顾客 ID';
+ALTER TABLE user_promo_popup_log MODIFY COLUMN popup_date DATE NOT NULL COMMENT '自然日（Asia/Shanghai 时区）';
+ALTER TABLE user_promo_popup_log MODIFY COLUMN campaign VARCHAR(32) NULL COMMENT '活动类型：NEW_USER/RETURN_USER';
+ALTER TABLE user_promo_popup_log MODIFY COLUMN action VARCHAR(16) NOT NULL COMMENT '动作：SHOWN/DISMISSED/CLAIMED';
+ALTER TABLE user_promo_popup_log MODIFY COLUMN return_event_key VARCHAR(64) NULL COMMENT '回流弹窗展示时写入，供领取接口还原事件键';
+ALTER TABLE user_promo_popup_log MODIFY COLUMN created_at DATETIME(6) NOT NULL COMMENT '记录时间';
+
+-- ========== user_promo_claim ==========
+ALTER TABLE user_promo_claim COMMENT = '赠送券领取审计（新人终身一次；回流按事件一次）';
+ALTER TABLE user_promo_claim MODIFY COLUMN id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键';
+ALTER TABLE user_promo_claim MODIFY COLUMN user_id BIGINT NOT NULL COMMENT '顾客 ID';
+ALTER TABLE user_promo_claim MODIFY COLUMN campaign VARCHAR(32) NOT NULL COMMENT '活动类型：NEW_USER/RETURN_USER';
+ALTER TABLE user_promo_claim MODIFY COLUMN coupon_id BIGINT NOT NULL COMMENT '优惠券模板 ID';
+ALTER TABLE user_promo_claim MODIFY COLUMN user_coupon_id BIGINT NOT NULL COMMENT '生成的用户优惠券 ID';
+ALTER TABLE user_promo_claim MODIFY COLUMN return_event_key VARCHAR(64) NOT NULL COMMENT '幂等键：NEW_USER:{userId} 或 {userId}:{上次登录日期}';
+ALTER TABLE user_promo_claim MODIFY COLUMN created_at DATETIME(6) NOT NULL COMMENT '领取时间';
