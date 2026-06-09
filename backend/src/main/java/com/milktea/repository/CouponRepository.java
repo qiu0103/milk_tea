@@ -23,6 +23,8 @@ public interface CouponRepository extends JpaRepository<Coupon, Long> {
 
     boolean existsByTitle(String title);
 
+    Optional<Coupon> findByTitle(String title);
+
     /** 同渠道上架券（R-12 互斥下架用） */
     List<Coupon> findByIssueChannelAndStatus(CouponIssueChannel issueChannel, CouponShelfStatus status);
 

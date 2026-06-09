@@ -61,6 +61,7 @@ public class MixueTestCouponSeedService {
         LocalDate today = LocalDate.now();
         List<SeedCoupon> catalog = buildCatalog(today);
         int created = 0;
+        int repaired = 0;
         for (SeedCoupon seed : catalog) {
             if (!couponRepository.existsByTitle(seed.title())) {
                 Coupon c = new Coupon();
@@ -75,9 +76,33 @@ public class MixueTestCouponSeedService {
                 c.setUpdatedAt(Instant.now());
                 couponRepository.save(c);
                 created++;
+            } else if (repairIfDrifted(seed)) {
+                repaired++;
             }
         }
+        if (repaired > 0) {
+            log.info("Mixue test coupons: repaired {} coupon(s)", repaired);
+        }
         return created;
+    }
+
+    /** 种子券已存在但渠道/积分与定义不一致时幂等修正（如生日券误标为积分商城）。 */
+    private boolean repairIfDrifted(SeedCoupon seed) {
+        return couponRepository.findByTitle(seed.title())
+                .filter(c -> c.getIssueChannel() != seed.issueChannel()
+                        || c.getPointsRequired() != seed.pointsRequired()
+                        || c.getStatus() != seed.status())
+                .map(c -> {
+                    c.setIssueChannel(seed.issueChannel());
+                    c.setPointsRequired(seed.pointsRequired());
+                    c.setStatus(seed.status());
+                    c.setUpdatedAt(Instant.now());
+                    couponRepository.save(c);
+                    log.info("Repaired coupon \"{}\": channel={}, pointsRequired={}",
+                            seed.title(), seed.issueChannel(), seed.pointsRequired());
+                    return true;
+                })
+                .orElse(false);
     }
 
     private static BigDecimal bd(String value) {
