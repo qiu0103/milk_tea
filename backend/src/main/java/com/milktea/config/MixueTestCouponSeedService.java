@@ -42,7 +42,7 @@ public class MixueTestCouponSeedService {
                 new SeedCoupon("满30减8", bd("8.00"), 300, farFuture, CouponShelfStatus.ON_SHELF, CouponIssueChannel.POINTS_MALL),
                 new SeedCoupon("圣代品类5折券", bd("3.00"), 120, farFuture, CouponShelfStatus.ON_SHELF, CouponIssueChannel.POINTS_MALL),
                 new SeedCoupon("咖啡品类满减券", bd("3.00"), 130, farFuture, CouponShelfStatus.ON_SHELF, CouponIssueChannel.POINTS_MALL),
-                new SeedCoupon("生日特权券", bd("5.00"), 0, farFuture, CouponShelfStatus.OFF_SHELF, CouponIssueChannel.POINTS_MALL),
+                new SeedCoupon("生日特权券", bd("5.00"), 0, farFuture, CouponShelfStatus.ON_SHELF, CouponIssueChannel.BIRTHDAY_GIFT),
                 new SeedCoupon("超值免单券", bd("10.00"), 500, farFuture, CouponShelfStatus.ON_SHELF, CouponIssueChannel.POINTS_MALL),
                 // 自动赠券弹窗演示券（R-06）
                 new SeedCoupon("新人专享5元券", bd("5.00"), 0, farFuture, CouponShelfStatus.ON_SHELF, CouponIssueChannel.NEW_USER_GIFT),

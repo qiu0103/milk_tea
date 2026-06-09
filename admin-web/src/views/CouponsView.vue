@@ -56,6 +56,7 @@
             <el-option label="积分商城兑换" value="POINTS_MALL" />
             <el-option label="新人赠送" value="NEW_USER_GIFT" />
             <el-option label="回流赠送" value="RETURN_USER_GIFT" />
+            <el-option label="生日赠送" value="BIRTHDAY_GIFT" />
           </el-select>
         </el-form-item>
         <el-form-item label="展示名称" required>
@@ -128,12 +129,13 @@ const form = ref({
 })
 
 const isGiftChannel = computed(
-  () => form.value.issueChannel === 'NEW_USER_GIFT' || form.value.issueChannel === 'RETURN_USER_GIFT'
+  () => form.value.issueChannel === 'NEW_USER_GIFT' || form.value.issueChannel === 'RETURN_USER_GIFT' || form.value.issueChannel === 'BIRTHDAY_GIFT'
 )
 
 function issueChannelLabel(ch) {
   if (ch === 'NEW_USER_GIFT') return '新人赠送'
   if (ch === 'RETURN_USER_GIFT') return '回流赠送'
+  if (ch === 'BIRTHDAY_GIFT') return '生日赠送'
   return '积分商城'
 }
 

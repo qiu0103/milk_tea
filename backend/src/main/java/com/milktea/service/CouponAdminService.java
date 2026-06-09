@@ -107,6 +107,7 @@ public class CouponAdminService {
             }
             return;
         }
+        // 赠送渠道（新人/回流/生日）所需积分须为 0
         if (pointsRequired != 0) {
             throw ApiException.badRequest("赠送券所需积分须为 0");
         }

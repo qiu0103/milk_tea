@@ -9,5 +9,7 @@ public enum UserCouponObtainSource {
     /** 新人弹窗赠送 */
     NEW_USER_GIFT,
     /** 回流弹窗赠送 */
-    RETURN_USER_GIFT
+    RETURN_USER_GIFT,
+    /** 生日赠送 */
+    BIRTHDAY_GIFT
 }

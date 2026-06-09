@@ -5,5 +5,6 @@ package com.milktea.domain;
  */
 public enum PromoCampaign {
     NEW_USER,
-    RETURN_USER
+    RETURN_USER,
+    BIRTHDAY
 }
