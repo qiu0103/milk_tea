@@ -10,28 +10,15 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
-import java.util.List;
 
 @Component
 @ConditionalOnBean(StringRedisTemplate.class)
 public class RedisPayIdempotencyStore implements PayIdempotencyStore {
 
     private static final Logger log = LoggerFactory.getLogger(RedisPayIdempotencyStore.class);
-
-    private static final DefaultRedisScript<Long> TRY_BEGIN_SCRIPT = new DefaultRedisScript<>(
-            """
-                    if redis.call('GET', KEYS[1]) then
-                      return 0
-                    end
-                    redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])
-                    return 1
-                    """,
-            Long.class
-    );
 
     private final IdempotencyProperties properties;
     private final StringRedisTemplate redis;
@@ -51,13 +38,12 @@ public class RedisPayIdempotencyStore implements PayIdempotencyStore {
     public PayIdempotencyBeginResult tryBegin(PayIdempotencyToken token) {
         String key = properties.payKey(token.userId(), token.orderId());
         String processingJson = processingPayload();
-        Long acquired = redis.execute(
-                TRY_BEGIN_SCRIPT,
-                List.of(key),
+        Boolean acquired = redis.opsForValue().setIfAbsent(
+                key,
                 processingJson,
-                Long.toString(properties.getProcessingTtl().getSeconds())
+                properties.getProcessingTtl()
         );
-        if (acquired != null && acquired == 1L) {
+        if (Boolean.TRUE.equals(acquired)) {
             return PayIdempotencyBeginResult.acquired();
         }
         String raw = redis.opsForValue().get(key);
