@@ -281,4 +281,29 @@ public interface ShopOrderRepository extends JpaRepository<ShopOrder, Long> {
             @Param("cutoffTime") Instant cutoffTime,
             Pageable pageable
     );
+
+    @Query("""
+            SELECT o FROM ShopOrder o JOIN FETCH o.branch b
+            WHERE o.paidAt >= :since
+              AND o.status IN :paidLike
+              AND b.deleted = false
+            ORDER BY o.paidAt ASC
+            """)
+    List<ShopOrder> findRecentPaidLikeOrders(
+            @Param("since") Instant since,
+            @Param("paidLike") Collection<OrderStatus> paidLike,
+            Pageable pageable
+    );
+
+    @Query("""
+            SELECT o FROM ShopOrder o JOIN FETCH o.branch b
+            WHERE o.paidAt >= :since
+              AND o.status = 'USER_CANCELLED_AFTER_PAY'
+              AND b.deleted = false
+            ORDER BY o.cancelledAt ASC
+            """)
+    List<ShopOrder> findRecentCancelledAfterPayOrders(
+            @Param("since") Instant since,
+            Pageable pageable
+    );
 }

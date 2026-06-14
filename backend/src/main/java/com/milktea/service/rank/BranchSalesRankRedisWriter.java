@@ -2,10 +2,8 @@ package com.milktea.service.rank;
 
 import com.milktea.config.BranchSalesRankProperties;
 import com.milktea.domain.ReportPeriod;
-import com.milktea.domain.ShopOrder;
 import com.milktea.repository.ShopOrderRepository;
 import com.milktea.service.ReportPeriodBounds;
-import org.hibernate.Hibernate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -25,110 +23,183 @@ public class BranchSalesRankRedisWriter {
 
     private static final Logger log = LoggerFactory.getLogger(BranchSalesRankRedisWriter.class);
     private static final Duration EVENT_TTL = Duration.ofDays(7);
+    private static final long[] RETRY_BACKOFF_MS = {50L, 100L};
 
     private final BranchSalesRankProperties properties;
     private final StringRedisTemplate redis;
     private final ShopOrderRepository shopOrderRepository;
+    private final BranchSalesRankLuaScripts luaScripts;
 
     public BranchSalesRankRedisWriter(
             BranchSalesRankProperties properties,
             StringRedisTemplate redis,
-            ShopOrderRepository shopOrderRepository
+            ShopOrderRepository shopOrderRepository,
+            BranchSalesRankLuaScripts luaScripts
     ) {
         this.properties = properties;
         this.redis = redis;
         this.shopOrderRepository = shopOrderRepository;
+        this.luaScripts = luaScripts;
     }
 
     @Transactional(readOnly = true)
     public void applyPaidOrder(Long orderId) {
-        shopOrderRepository.findById(orderId).ifPresent(this::applyPaidOrder);
+        shopOrderRepository.findById(orderId)
+                .map(BranchSalesRankOrderSnapshot::from)
+                .ifPresent(this::applyPaidOrder);
     }
 
-    public void applyPaidOrder(ShopOrder order) {
+    public void applyPaidOrder(BranchSalesRankOrderSnapshot snapshot) {
         if (!properties.isEnabled()) {
             return;
         }
         try {
-            doApplyPaidOrder(order);
+            doApplyPaidOrder(snapshot);
         } catch (Exception ex) {
-            log.warn("Redis rank write failed for paid order {}: {}", order.getId(), ex.getMessage());
+            log.warn("Redis rank write failed for paid order {}: {}", snapshot.orderId(), ex.getMessage());
         }
     }
 
     @Transactional(readOnly = true)
     public void applyCancelledAfterPay(Long orderId) {
-        shopOrderRepository.findById(orderId).ifPresent(this::applyCancelledAfterPay);
+        shopOrderRepository.findById(orderId)
+                .map(BranchSalesRankOrderSnapshot::from)
+                .ifPresent(this::applyCancelledAfterPay);
     }
 
-    public void applyCancelledAfterPay(ShopOrder order) {
+    public void applyCancelledAfterPay(BranchSalesRankOrderSnapshot snapshot) {
         if (!properties.isEnabled()) {
             return;
         }
         try {
-            doApplyCancelledAfterPay(order);
+            doApplyCancelledAfterPay(snapshot);
         } catch (Exception ex) {
-            log.warn("Redis rank write failed for cancelled order {}: {}", order.getId(), ex.getMessage());
+            log.warn("Redis rank write failed for cancelled order {}: {}", snapshot.orderId(), ex.getMessage());
         }
     }
 
-    private void doApplyPaidOrder(ShopOrder order) {
-        if (order.getPaidAt() == null || order.getBranch() == null) {
+    private void doApplyPaidOrder(BranchSalesRankOrderSnapshot snapshot) {
+        if (snapshot.paidAt() == null || snapshot.branchDeleted()) {
             return;
         }
-        Hibernate.initialize(order.getBranch());
-        if (order.getBranch().isDeleted()) {
-            return;
-        }
-        String evtKey = eventKey(order.getId(), "PAID");
-        if (!acquireEventIdempotency(evtKey)) {
-            return;
-        }
-        applyDelta(order.getPaidAt(), order.getBranch().getId(), order.getTotalAmount(), 1);
+        applyDelta(snapshot.orderId(), "PAID", snapshot.paidAt(), snapshot.branchId(), snapshot.totalAmount(), 1);
     }
 
-    private void doApplyCancelledAfterPay(ShopOrder order) {
-        if (order.getPaidAt() == null || order.getBranch() == null) {
+    private void doApplyCancelledAfterPay(BranchSalesRankOrderSnapshot snapshot) {
+        if (snapshot.paidAt() == null || snapshot.branchDeleted()) {
             return;
         }
-        Hibernate.initialize(order.getBranch());
-        if (order.getBranch().isDeleted()) {
-            return;
-        }
-        String evtKey = eventKey(order.getId(), "CANCELLED");
-        if (!acquireEventIdempotency(evtKey)) {
-            return;
-        }
-        applyDelta(order.getPaidAt(), order.getBranch().getId(), order.getTotalAmount(), -1);
+        applyDelta(snapshot.orderId(), "CANCELLED", snapshot.paidAt(), snapshot.branchId(), snapshot.totalAmount(), -1);
     }
 
-    private void applyDelta(Instant paidAt, long branchId, BigDecimal totalAmount, int countDelta) {
+    private void applyDelta(
+            long orderId,
+            String event,
+            Instant paidAt,
+            long branchId,
+            BigDecimal totalAmount,
+            int countDelta
+    ) {
         LocalDate paidDate = paidAt.atZone(ReportPeriodBounds.SHANGHAI).toLocalDate();
         long centsDelta = toCents(totalAmount) * countDelta;
         String branchKey = Long.toString(branchId);
+        String evtKey = eventKey(orderId, event);
 
-        for (ReportPeriod period : ReportPeriod.values()) {
-            LocalDate anchor = ReportPeriodBounds.periodAnchor(period, paidDate);
-            String rankKey = rankKey(period, anchor);
-            String amtKey = amountKey(period, anchor);
+        LocalDate dayAnchor = ReportPeriodBounds.periodAnchor(ReportPeriod.DAY, paidDate);
+        LocalDate weekAnchor = ReportPeriodBounds.periodAnchor(ReportPeriod.WEEK, paidDate);
+        LocalDate monthAnchor = ReportPeriodBounds.periodAnchor(ReportPeriod.MONTH, paidDate);
 
-            redis.opsForZSet().incrementScore(rankKey, branchKey, countDelta);
-            if (centsDelta != 0) {
-                redis.opsForHash().increment(amtKey, branchKey, centsDelta);
+        String rankKeyDay = rankKey(ReportPeriod.DAY, dayAnchor);
+        String amtKeyDay = amountKey(ReportPeriod.DAY, dayAnchor);
+        String rankKeyWeek = rankKey(ReportPeriod.WEEK, weekAnchor);
+        String amtKeyWeek = amountKey(ReportPeriod.WEEK, weekAnchor);
+        String rankKeyMonth = rankKey(ReportPeriod.MONTH, monthAnchor);
+        String amtKeyMonth = amountKey(ReportPeriod.MONTH, monthAnchor);
+
+        long evtTtlSeconds = EVENT_TTL.toSeconds();
+        long ttlDaySeconds = ttlFor(ReportPeriod.DAY).toSeconds();
+        long ttlWeekSeconds = ttlFor(ReportPeriod.WEEK).toSeconds();
+        long ttlMonthSeconds = ttlFor(ReportPeriod.MONTH).toSeconds();
+
+        executeLuaWithRetry(
+                evtKey,
+                evtTtlSeconds,
+                branchKey,
+                countDelta,
+                centsDelta,
+                rankKeyDay,
+                amtKeyDay,
+                rankKeyWeek,
+                amtKeyWeek,
+                rankKeyMonth,
+                amtKeyMonth,
+                ttlDaySeconds,
+                ttlWeekSeconds,
+                ttlMonthSeconds
+        );
+    }
+
+    private void executeLuaWithRetry(
+            String evtKey,
+            long evtTtlSeconds,
+            String branchKey,
+            int countDelta,
+            long centsDelta,
+            String rankKeyDay,
+            String amtKeyDay,
+            String rankKeyWeek,
+            String amtKeyWeek,
+            String rankKeyMonth,
+            String amtKeyMonth,
+            long ttlDaySeconds,
+            long ttlWeekSeconds,
+            long ttlMonthSeconds
+    ) {
+        int maxRetries = Math.max(0, properties.getLuaRetryMax());
+        Exception lastFailure = null;
+        for (int attempt = 0; attempt <= maxRetries; attempt++) {
+            try {
+                luaScripts.applyDelta(
+                        redis,
+                        evtKey,
+                        evtTtlSeconds,
+                        branchKey,
+                        countDelta,
+                        centsDelta,
+                        rankKeyDay,
+                        amtKeyDay,
+                        rankKeyWeek,
+                        amtKeyWeek,
+                        rankKeyMonth,
+                        amtKeyMonth,
+                        ttlDaySeconds,
+                        ttlWeekSeconds,
+                        ttlMonthSeconds
+                );
+                return;
+            } catch (Exception ex) {
+                lastFailure = ex;
+                if (attempt < maxRetries) {
+                    sleepQuietly(RETRY_BACKOFF_MS[Math.min(attempt, RETRY_BACKOFF_MS.length - 1)]);
+                }
             }
-            refreshTtl(period, rankKey, amtKey);
+        }
+        if (lastFailure != null) {
+            throw new IllegalStateException("Lua rank apply failed after retries", lastFailure);
         }
     }
 
-    private boolean acquireEventIdempotency(String evtKey) {
-        Boolean acquired = redis.opsForValue().setIfAbsent(evtKey, "1", EVENT_TTL);
-        return Boolean.TRUE.equals(acquired);
+    private static void sleepQuietly(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Lua rank apply retry interrupted", ex);
+        }
     }
 
-    private void refreshTtl(ReportPeriod period, String rankKey, String amtKey) {
-        Duration ttl = ttlFor(period);
-        redis.expire(rankKey, ttl);
-        redis.expire(amtKey, ttl);
+    String eventKey(long orderId, String event) {
+        return properties.getKeyPrefix() + "evt:" + orderId + ":" + event;
     }
 
     private Duration ttlFor(ReportPeriod period) {
@@ -147,10 +218,6 @@ public class BranchSalesRankRedisWriter {
 
     private String amountKey(ReportPeriod period, LocalDate anchor) {
         return rankKey(period, anchor) + ":amt";
-    }
-
-    private String eventKey(Long orderId, String event) {
-        return properties.getKeyPrefix() + "evt:" + orderId + ":" + event;
     }
 
     static long toCents(BigDecimal amount) {

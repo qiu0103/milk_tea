@@ -29,6 +29,7 @@ import com.milktea.repository.ShopOrderRepository;
 import com.milktea.repository.UserRepository;
 import com.milktea.service.coupon.CouponSettlementMetrics;
 import com.milktea.service.pickup.PickupEstimateService;
+import com.milktea.service.rank.BranchSalesRankOrderSnapshot;
 import com.milktea.service.rank.BranchSalesRankRedisWriter;
 import com.milktea.security.AdminRoles;
 import com.milktea.security.AuthUser;
@@ -221,12 +222,37 @@ public class OrderService {
         });
     }
 
-    private void notifyRankPaid(Long orderId) {
-        afterCommit(() -> rankRedisWriter.ifAvailable(w -> w.applyPaidOrder(orderId)));
+    /** 事务 commit 后在线程池中异步写入销量榜（支付主路径传快照，避免再查库）。 */
+    private void scheduleRankPaidAfterPayment(BranchSalesRankOrderSnapshot snapshot) {
+        if (snapshot == null) {
+            return;
+        }
+        afterCommit(() -> rankRedisWriter.ifAvailable(w -> paySideEffectExecutor.execute(() -> {
+            try {
+                w.applyPaidOrder(snapshot);
+            } catch (Exception ex) {
+                log.warn("Rank write after commit failed: orderId={}", snapshot.orderId(), ex);
+            }
+        })));
     }
 
-    private void notifyRankCancelledAfterPay(Long orderId) {
-        afterCommit(() -> rankRedisWriter.ifAvailable(w -> w.applyCancelledAfterPay(orderId)));
+    /** 事务 commit 后在线程池中异步回退销量榜。 */
+    private void scheduleRankCancelledAfterPay(BranchSalesRankOrderSnapshot snapshot) {
+        if (snapshot == null) {
+            return;
+        }
+        afterCommit(() -> rankRedisWriter.ifAvailable(w -> paySideEffectExecutor.execute(() -> {
+            try {
+                w.applyCancelledAfterPay(snapshot);
+            } catch (Exception ex) {
+                log.warn("Rank cancel write after commit failed: orderId={}", snapshot.orderId(), ex);
+            }
+        })));
+    }
+
+    /** 订单导入等低频路径：commit 后同步查库写榜。 */
+    private void notifyRankPaid(Long orderId) {
+        afterCommit(() -> rankRedisWriter.ifAvailable(w -> w.applyPaidOrder(orderId)));
     }
 
     /** 支付成功后补写预估取餐时刻（幂等入口，供订单导入等非 pay 路径）。 */
@@ -624,7 +650,12 @@ public class OrderService {
         schedulePickupEstimateAfterPayment(orderId);
 
         //销量排行榜
-        notifyRankPaid(orderId);
+        scheduleRankPaidAfterPayment(new BranchSalesRankOrderSnapshot(
+                order.getId(),
+                now,
+                order.getBranch().getId(),
+                pricing.payableAmount(),
+                false));
         return new PayResultDto(order.getId(), order.getOrderNo(), OrderStatus.PREPARING.name(), false);
     }
 
@@ -765,7 +796,12 @@ public class OrderService {
         productInventoryService.releaseForOrderLines(order.getBranch().getId(), lines);
         revertCartItemsForCancelledOrder(orderId);
         revertPaidCartItemsAfterUserCancelledPaidOrder(orderId);
-        notifyRankCancelledAfterPay(orderId);
+        scheduleRankCancelledAfterPay(new BranchSalesRankOrderSnapshot(
+                order.getId(),
+                order.getPaidAt(),
+                order.getBranch().getId(),
+                order.getPayableAmount() != null ? order.getPayableAmount() : order.getTotalAmount(),
+                false));
         notifyPickupDequeue(orderId);
         ShopOrder result = shopOrderRepository.findByIdAndUserIdWithDetails(orderId, user.id())
                 .orElseThrow(() -> ApiException.forbidden("不可操作他人订单"));

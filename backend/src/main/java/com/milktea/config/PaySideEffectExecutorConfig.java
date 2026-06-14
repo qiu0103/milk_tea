@@ -15,7 +15,7 @@ public class PaySideEffectExecutorConfig {
         int poolSize = Math.max(1, properties.getPoolSize());
         ThreadFactory tf = r -> {
             Thread t = new Thread(r, "pay-side-effect");
-            t.setDaemon(true);
+            t.setDaemon(false);
             return t;
         };
         return Executors.newFixedThreadPool(poolSize, tf);

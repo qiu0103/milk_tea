@@ -2,6 +2,8 @@ package com.milktea.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import java.time.Duration;
+
 @ConfigurationProperties(prefix = "milktea.report.redis")
 public class BranchSalesRankProperties {
 
@@ -12,6 +14,9 @@ public class BranchSalesRankProperties {
     private TtlDays ttlDays = new TtlDays();
     private String reconcileCron = "0 30 2 * * *";
     private String reconcileZone = "Asia/Shanghai";
+    private long payReconcileIntervalMs = 60000;
+    private int payReconcileLookbackMinutes = 30;
+    private int luaRetryMax = 2;
 
     public boolean isEnabled() {
         return enabled;
@@ -67,6 +72,34 @@ public class BranchSalesRankProperties {
 
     public void setReconcileZone(String reconcileZone) {
         this.reconcileZone = reconcileZone;
+    }
+
+    public long getPayReconcileIntervalMs() {
+        return payReconcileIntervalMs;
+    }
+
+    public void setPayReconcileIntervalMs(long payReconcileIntervalMs) {
+        this.payReconcileIntervalMs = payReconcileIntervalMs;
+    }
+
+    public int getPayReconcileLookbackMinutes() {
+        return payReconcileLookbackMinutes;
+    }
+
+    public void setPayReconcileLookbackMinutes(int payReconcileLookbackMinutes) {
+        this.payReconcileLookbackMinutes = payReconcileLookbackMinutes;
+    }
+
+    public Duration getPayReconcileLookback() {
+        return Duration.ofMinutes(payReconcileLookbackMinutes);
+    }
+
+    public int getLuaRetryMax() {
+        return luaRetryMax;
+    }
+
+    public void setLuaRetryMax(int luaRetryMax) {
+        this.luaRetryMax = luaRetryMax;
     }
 
     public static class TtlDays {

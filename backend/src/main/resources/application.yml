@@ -102,6 +102,9 @@ milktea:
         month: 730
       reconcile-cron: "0 30 2 * * *"
       reconcile-zone: Asia/Shanghai
+      pay-reconcile-interval-ms: 60000
+      pay-reconcile-lookback-minutes: 30
+      lua-retry-max: 2
 
   llm:
     enabled: ${MILKTEA_LLM_ENABLED:true}

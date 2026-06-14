@@ -80,6 +80,8 @@ public class BranchSalesRankRebuilder {
         log.info("Rebuilt branch sales rank for {} anchor {}", period, ReportPeriodBounds.formatAnchor(anchor));
     }
 
+
+    //从 MySQL 查出指定周期内各网点的销量汇总，返回一个 Map，作为「权威数据」供对账使用。
     public Map<Long, Aggregate> loadMysqlAggregates(ReportPeriod period, LocalDate anchorDate) {
         ReportPeriodBounds.Bounds bounds = ReportPeriodBounds.resolve(period, anchorDate);
         List<Object[]> rows = shopOrderRepository.findBranchSalesAggregatesInRange(bounds.start(), bounds.end());
