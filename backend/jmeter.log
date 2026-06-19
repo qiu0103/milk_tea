@@ -1,0 +1,85 @@
+2026-06-19 20:30:30,123 INFO o.a.j.u.JMeterUtils: Setting Locale to en_EN
+2026-06-19 20:30:30,133 INFO o.a.j.JMeter: Loading user properties from: E:\apache-jmeter-5.6.3\bin\user.properties
+2026-06-19 20:30:30,134 INFO o.a.j.JMeter: Loading system properties from: E:\apache-jmeter-5.6.3\bin\system.properties
+2026-06-19 20:30:30,139 INFO o.a.j.JMeter: Copyright (c) 1998-2024 The Apache Software Foundation
+2026-06-19 20:30:30,139 INFO o.a.j.JMeter: Version 5.6.3
+2026-06-19 20:30:30,139 INFO o.a.j.JMeter: java.version=1.8.0_381
+2026-06-19 20:30:30,139 INFO o.a.j.JMeter: java.vm.name=Java HotSpot(TM) 64-Bit Server VM
+2026-06-19 20:30:30,139 INFO o.a.j.JMeter: os.name=Windows 10
+2026-06-19 20:30:30,139 INFO o.a.j.JMeter: os.arch=amd64
+2026-06-19 20:30:30,139 INFO o.a.j.JMeter: os.version=10.0
+2026-06-19 20:30:30,139 INFO o.a.j.JMeter: file.encoding=GBK
+2026-06-19 20:30:30,140 INFO o.a.j.JMeter: java.awt.headless=true
+2026-06-19 20:30:30,140 INFO o.a.j.JMeter: Max memory     =1073741824
+2026-06-19 20:30:30,140 INFO o.a.j.JMeter: Available Processors =8
+2026-06-19 20:30:30,142 INFO o.a.j.JMeter: Default Locale=English (EN)
+2026-06-19 20:30:30,143 INFO o.a.j.JMeter: JMeter  Locale=English (EN)
+2026-06-19 20:30:30,143 INFO o.a.j.JMeter: JMeterHome=E:\apache-jmeter-5.6.3
+2026-06-19 20:30:30,143 INFO o.a.j.JMeter: user.dir  =E:\milk_tea\backend
+2026-06-19 20:30:30,143 INFO o.a.j.JMeter: PWD       =E:\milk_tea\backend
+2026-06-19 20:30:30,144 INFO o.a.j.JMeter: IP: 192.168.1.4 Name: LAPTOP-KCL7EIN9 FullName: LAPTOP-KCL7EIN9
+2026-06-19 20:30:30,161 INFO o.a.j.s.FileServer: Default base='E:\milk_tea\backend'
+2026-06-19 20:30:30,164 INFO o.a.j.s.FileServer: Set new base='E:\milk_tea\perf'
+2026-06-19 20:30:30,272 INFO o.a.j.s.SaveService: Testplan (JMX) version: 2.2. Testlog (JTL) version: 2.2
+2026-06-19 20:30:30,297 INFO o.a.j.s.SaveService: Using SaveService properties file encoding UTF-8
+2026-06-19 20:30:30,302 INFO o.a.j.s.SaveService: Using SaveService properties version 5.0
+2026-06-19 20:30:30,308 INFO o.a.j.s.SaveService: Loading file: E:\milk_tea\perf\pay_api_test.jmx
+2026-06-19 20:30:30,371 INFO o.a.j.p.h.s.HTTPSamplerBase: Parser for text/html is org.apache.jmeter.protocol.http.parser.LagartoBasedHtmlParser
+2026-06-19 20:30:30,371 INFO o.a.j.p.h.s.HTTPSamplerBase: Parser for application/xhtml+xml is org.apache.jmeter.protocol.http.parser.LagartoBasedHtmlParser
+2026-06-19 20:30:30,371 INFO o.a.j.p.h.s.HTTPSamplerBase: Parser for application/xml is org.apache.jmeter.protocol.http.parser.LagartoBasedHtmlParser
+2026-06-19 20:30:30,371 INFO o.a.j.p.h.s.HTTPSamplerBase: Parser for text/xml is org.apache.jmeter.protocol.http.parser.LagartoBasedHtmlParser
+2026-06-19 20:30:30,371 INFO o.a.j.p.h.s.HTTPSamplerBase: Parser for text/vnd.wap.wml is org.apache.jmeter.protocol.http.parser.RegexpHTMLParser
+2026-06-19 20:30:30,371 INFO o.a.j.p.h.s.HTTPSamplerBase: Parser for text/css is org.apache.jmeter.protocol.http.parser.CssParser
+2026-06-19 20:30:30,635 INFO o.a.j.JMeter: Creating summariser <summary>
+2026-06-19 20:30:30,644 INFO o.a.j.e.StandardJMeterEngine: Running the test!
+2026-06-19 20:30:30,646 INFO o.a.j.s.SampleEvent: List of sample_variables: []
+2026-06-19 20:30:30,646 INFO o.a.j.s.SampleEvent: List of sample_variables: []
+2026-06-19 20:30:30,651 INFO o.a.j.e.u.CompoundVariable: Note: Function class names must contain the string: '.functions.'
+2026-06-19 20:30:30,651 INFO o.a.j.e.u.CompoundVariable: Note: Function class names must not contain the string: '.gui.'
+2026-06-19 20:30:31,226 INFO o.a.j.JMeter: Running test (1781872231226)
+2026-06-19 20:30:31,284 INFO o.a.j.e.StandardJMeterEngine: Starting ThreadGroup: 1 : Ö§¸¶Ñ¹²â
+2026-06-19 20:30:31,284 INFO o.a.j.e.StandardJMeterEngine: Starting 10 threads for group Ö§¸¶Ñ¹²â.
+2026-06-19 20:30:31,284 INFO o.a.j.e.StandardJMeterEngine: Thread will continue on error
+2026-06-19 20:30:31,284 INFO o.a.j.t.ThreadGroup: Starting thread group... number=1 threads=10 ramp-up=5 delayedStart=false
+2026-06-19 20:30:31,298 INFO o.a.j.t.JMeterThread: Thread started: Ö§¸¶Ñ¹²â 1-1
+2026-06-19 20:30:31,302 INFO o.a.j.t.ThreadGroup: Started thread group number 1
+2026-06-19 20:30:31,302 INFO o.a.j.e.StandardJMeterEngine: All thread groups have been started
+2026-06-19 20:30:31,799 INFO o.a.j.t.JMeterThread: Thread started: Ö§¸¶Ñ¹²â 1-2
+2026-06-19 20:30:31,912 INFO o.a.j.p.h.s.HTTPHCAbstractImpl: Local host = LAPTOP-KCL7EIN9
+2026-06-19 20:30:31,923 INFO o.a.j.p.h.s.HTTPHC4Impl: HTTP request retry count = 0
+2026-06-19 20:30:31,925 INFO o.a.j.s.SampleResult: Note: Sample TimeStamps are START times
+2026-06-19 20:30:31,925 INFO o.a.j.s.SampleResult: sampleresult.default.encoding is set to UTF-8
+2026-06-19 20:30:31,925 INFO o.a.j.s.SampleResult: sampleresult.useNanoTime=true
+2026-06-19 20:30:31,925 INFO o.a.j.s.SampleResult: sampleresult.nanoThreadSleep=5000
+2026-06-19 20:30:32,305 INFO o.a.j.t.JMeterThread: Thread started: Ö§¸¶Ñ¹²â 1-3
+2026-06-19 20:30:32,616 INFO o.a.j.r.Summariser: summary +      1 in 00:00:01 =    0.7/s Avg:   360 Min:   360 Max:   360 Err:     0 (0.00%) Active: 3 Started: 3 Finished: 0
+2026-06-19 20:30:32,797 INFO o.a.j.t.JMeterThread: Thread started: Ö§¸¶Ñ¹²â 1-4
+2026-06-19 20:30:33,053 INFO o.a.j.t.JMeterThread: Thread is done: Ö§¸¶Ñ¹²â 1-2
+2026-06-19 20:30:33,053 INFO o.a.j.t.JMeterThread: Thread is done: Ö§¸¶Ñ¹²â 1-3
+2026-06-19 20:30:33,053 INFO o.a.j.t.JMeterThread: Thread is done: Ö§¸¶Ñ¹²â 1-1
+2026-06-19 20:30:33,053 INFO o.a.j.t.JMeterThread: Thread finished: Ö§¸¶Ñ¹²â 1-2
+2026-06-19 20:30:33,053 INFO o.a.j.t.JMeterThread: Thread finished: Ö§¸¶Ñ¹²â 1-3
+2026-06-19 20:30:33,053 INFO o.a.j.t.JMeterThread: Thread finished: Ö§¸¶Ñ¹²â 1-1
+2026-06-19 20:30:33,070 INFO o.a.j.t.JMeterThread: Thread is done: Ö§¸¶Ñ¹²â 1-4
+2026-06-19 20:30:33,070 INFO o.a.j.t.JMeterThread: Thread finished: Ö§¸¶Ñ¹²â 1-4
+2026-06-19 20:30:33,294 INFO o.a.j.t.JMeterThread: Thread started: Ö§¸¶Ñ¹²â 1-5
+2026-06-19 20:30:33,524 INFO o.a.j.t.JMeterThread: Thread is done: Ö§¸¶Ñ¹²â 1-5
+2026-06-19 20:30:33,524 INFO o.a.j.t.JMeterThread: Thread finished: Ö§¸¶Ñ¹²â 1-5
+2026-06-19 20:30:33,795 INFO o.a.j.t.JMeterThread: Thread started: Ö§¸¶Ñ¹²â 1-6
+2026-06-19 20:30:34,015 INFO o.a.j.t.JMeterThread: Thread is done: Ö§¸¶Ñ¹²â 1-6
+2026-06-19 20:30:34,015 INFO o.a.j.t.JMeterThread: Thread finished: Ö§¸¶Ñ¹²â 1-6
+2026-06-19 20:30:34,295 INFO o.a.j.t.JMeterThread: Thread started: Ö§¸¶Ñ¹²â 1-7
+2026-06-19 20:30:34,516 INFO o.a.j.t.JMeterThread: Thread is done: Ö§¸¶Ñ¹²â 1-7
+2026-06-19 20:30:34,516 INFO o.a.j.t.JMeterThread: Thread finished: Ö§¸¶Ñ¹²â 1-7
+2026-06-19 20:30:34,795 INFO o.a.j.t.JMeterThread: Thread started: Ö§¸¶Ñ¹²â 1-8
+2026-06-19 20:30:35,017 INFO o.a.j.t.JMeterThread: Thread is done: Ö§¸¶Ñ¹²â 1-8
+2026-06-19 20:30:35,017 INFO o.a.j.t.JMeterThread: Thread finished: Ö§¸¶Ñ¹²â 1-8
+2026-06-19 20:30:35,295 INFO o.a.j.t.JMeterThread: Thread started: Ö§¸¶Ñ¹²â 1-9
+2026-06-19 20:30:35,512 INFO o.a.j.t.JMeterThread: Thread is done: Ö§¸¶Ñ¹²â 1-9
+2026-06-19 20:30:35,512 INFO o.a.j.t.JMeterThread: Thread finished: Ö§¸¶Ñ¹²â 1-9
+2026-06-19 20:30:35,795 INFO o.a.j.t.JMeterThread: Thread started: Ö§¸¶Ñ¹²â 1-10
+2026-06-19 20:30:36,036 INFO o.a.j.t.JMeterThread: Thread is done: Ö§¸¶Ñ¹²â 1-10
+2026-06-19 20:30:36,037 INFO o.a.j.t.JMeterThread: Thread finished: Ö§¸¶Ñ¹²â 1-10
+2026-06-19 20:30:36,037 INFO o.a.j.e.StandardJMeterEngine: Notifying test listeners of end of test
+2026-06-19 20:30:36,040 INFO o.a.j.r.Summariser: summary +     39 in 00:00:03 =   11.4/s Avg:    86 Min:     6 Max:   360 Err:    20 (51.28%) Active: 0 Started: 10 Finished: 10
+2026-06-19 20:30:36,040 INFO o.a.j.r.Summariser: summary =     40 in 00:00:05 =    8.3/s Avg:    93 Min:     6 Max:   360 Err:    20 (50.00%)

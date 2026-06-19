@@ -40,11 +40,15 @@ public class OrderPayIdempotencyService {
         try {
             PayIdempotencyBeginResult begin = store.tryBegin(token);
             if (begin.status() == PayIdempotencyBeginResult.BeginStatus.COMPLETED) {
+                //订单已经成功支付，返回支付结果。
                 return begin.completed();
             }
             if (begin.status() == PayIdempotencyBeginResult.BeginStatus.PROCESSING) {
+                //重复请求了，支付业务由第一次请求正在处理中
                 throw ApiException.conflict("支付处理中，请稍后重试");
             }
+
+            //执行支付业务
             PayResultDto result = orderService.payCore(user, orderId, userCouponId);
             store.complete(token, result);
             return result;
@@ -52,6 +56,7 @@ public class OrderPayIdempotencyService {
             log.warn("Pay idempotency redis unavailable, fallback to db-only: orderId={}", orderId, ex);
             return orderService.payCore(user, orderId, userCouponId);
         } catch (RuntimeException ex) {
+            //支付业务出现异常，删除key，可以重试支付业务
             store.releaseOnFailure(token);
             throw ex;
         }

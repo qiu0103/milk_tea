@@ -71,6 +71,8 @@ public class RedisPayIdempotencyStore implements PayIdempotencyStore {
         }
     }
 
+
+    //支付业务出现异常，删除key
     @Override
     public void releaseOnFailure(PayIdempotencyToken token) {
         String key = properties.payKey(token.userId(), token.orderId());
@@ -93,6 +95,7 @@ public class RedisPayIdempotencyStore implements PayIdempotencyStore {
             JsonNode node = objectMapper.readTree(raw);
             String state = node.path("state").asText();
             if (IdempotencyState.COMPLETED.name().equals(state)) {
+                //已经支付成功了，获取到支付结果
                 String body = node.path("body").asText(null);
                 if (body != null) {
                     PayResultDto dto = objectMapper.readValue(body, PayResultDto.class);

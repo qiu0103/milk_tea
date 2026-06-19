@@ -1,0 +1,21 @@
+timeStamp,elapsed,label,responseCode,responseMessage,threadName,dataType,success,failureMessage,bytes,sentBytes,grpThreads,allThreads,URL,Latency,IdleTime,Connect
+1781874325867,132,01-登录拿Token,200,,仅支付压测 1-1,text,true,,763,250,2,2,http://localhost:8080/api/auth/login,132,0,28
+1781874325943,98,01-登录拿Token,200,,仅支付压测 1-2,text,true,,763,250,2,2,http://localhost:8080/api/auth/login,98,0,1
+1781874326035,23,02-支付,200,,仅支付压测 1-1,text,true,,519,443,2,2,http://localhost:8080/api/orders/91586/pay,23,0,0
+1781874326042,20,02-支付,200,,仅支付压测 1-2,text,true,,519,443,1,1,http://localhost:8080/api/orders/91587/pay,20,0,0
+1781874326144,89,01-登录拿Token,200,,仅支付压测 1-3,text,true,,763,250,1,1,http://localhost:8080/api/auth/login,89,0,0
+1781874326234,19,02-支付,200,,仅支付压测 1-3,text,true,,519,443,1,1,http://localhost:8080/api/orders/91588/pay,19,0,0
+1781874326341,88,01-登录拿Token,200,,仅支付压测 1-4,text,true,,763,250,1,1,http://localhost:8080/api/auth/login,87,0,0
+1781874326429,21,02-支付,200,,仅支付压测 1-4,text,true,,519,443,1,1,http://localhost:8080/api/orders/91589/pay,21,0,0
+1781874326544,89,01-登录拿Token,200,,仅支付压测 1-5,text,true,,763,250,1,1,http://localhost:8080/api/auth/login,89,0,0
+1781874326634,19,02-支付,200,,仅支付压测 1-5,text,true,,519,443,1,1,http://localhost:8080/api/orders/91590/pay,19,0,0
+1781874326740,101,01-登录拿Token,200,,仅支付压测 1-6,text,true,,763,250,1,1,http://localhost:8080/api/auth/login,101,0,0
+1781874326842,23,02-支付,200,,仅支付压测 1-6,text,true,,519,443,1,1,http://localhost:8080/api/orders/91591/pay,23,0,0
+1781874326940,92,01-登录拿Token,200,,仅支付压测 1-7,text,true,,763,250,1,1,http://localhost:8080/api/auth/login,91,0,1
+1781874327032,19,02-支付,200,,仅支付压测 1-7,text,true,,519,443,1,1,http://localhost:8080/api/orders/91592/pay,19,0,0
+1781874327135,95,01-登录拿Token,200,,仅支付压测 1-8,text,true,,763,250,1,1,http://localhost:8080/api/auth/login,95,0,1
+1781874327231,19,02-支付,200,,仅支付压测 1-8,text,true,,519,443,1,1,http://localhost:8080/api/orders/91593/pay,19,0,0
+1781874327339,95,01-登录拿Token,200,,仅支付压测 1-9,text,true,,763,250,1,1,http://localhost:8080/api/auth/login,95,0,1
+1781874327435,20,02-支付,200,,仅支付压测 1-9,text,true,,519,443,1,1,http://localhost:8080/api/orders/91594/pay,20,0,0
+1781874327538,92,01-登录拿Token,200,,仅支付压测 1-10,text,true,,763,250,1,1,http://localhost:8080/api/auth/login,91,0,2
+1781874327630,20,02-支付,200,,仅支付压测 1-10,text,true,,519,443,1,1,http://localhost:8080/api/orders/91595/pay,20,0,0
