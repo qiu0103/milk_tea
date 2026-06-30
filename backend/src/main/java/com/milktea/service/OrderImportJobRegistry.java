@@ -4,13 +4,20 @@ import com.milktea.web.dto.OrderImportJobStatusDto;
 import com.milktea.web.dto.OrderImportResultDto;
 import org.springframework.stereotype.Service;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class OrderImportJobRegistry {
+
+    /**
+     * 注册表中最多保留多少个最近导入任务的状态。
+     * 超过该阈值后自动淘汰访问最久的那一个，避免历史 job 无限堆积导致内存泄漏。
+     */
+    private static final int MAX_JOBS = 1000;
 
     private static final class JobState {
         volatile String status = "RUNNING";
@@ -20,7 +27,17 @@ public class OrderImportJobRegistry {
         volatile String errorMessage;
     }
 
-    private final Map<String, JobState> jobs = new ConcurrentHashMap<>();
+    // accessOrder=true：get/put 命中的 entry 移到链尾，链头即"最久未访问"的任务，
+    // 由 removeEldestEntry 在达到容量上限时自动淘汰。
+    // 用 synchronizedMap 包一层保证并发安全（job 注册写不频繁，开销可忽略）。
+    private final Map<String, JobState> jobs =
+            Collections.synchronizedMap(
+                    new LinkedHashMap<String, JobState>(256, 0.75f, true) {
+                        @Override
+                        protected boolean removeEldestEntry(Map.Entry<String, JobState> eldest) {
+                            return size() > MAX_JOBS;
+                        }
+                    });
 
     public String createJob() {
         String id = UUID.randomUUID().toString();
