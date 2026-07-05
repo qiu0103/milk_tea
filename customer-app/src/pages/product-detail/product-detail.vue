@@ -325,18 +325,24 @@ async function buy() {
   gap: 24rpx;
   align-items: stretch;
 }
-.cart-btn {
+.actions button {
   flex: 1;
   margin: 0;
   border-radius: 999rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  font-size: 28rpx;
+  padding: 0;
+  min-height: 88rpx;
+}
+.cart-btn {
   background: #fff;
   color: #c97a3c;
   border: 2rpx solid #c97a3c;
-  font-size: 28rpx;
 }
-.buy {
-  flex: 1;
-  margin: 0;
-  border-radius: 999rpx;
+.cart-btn::after {
+  border: none;
 }
 </style>

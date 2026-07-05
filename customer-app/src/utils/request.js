@@ -1,5 +1,5 @@
-const BASE = 'http://127.0.0.1:8080/api'
-// const BASE = import.meta.env.VITE_API_BASE || 'http://127.0.0.1:8080/api'
+const BASE = 'http://159.75.123.224:8080/api'
+// const BASE = import.meta.env.VITE_API_BASE || 'http://159.75.123.224:8080/api'
 
 let authRedirecting = false
 

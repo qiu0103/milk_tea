@@ -18,11 +18,11 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:8080',
+        target: 'http://159.75.123.224:8080',
         changeOrigin: true
       },
       '/uploads': {
-        target: 'http://127.0.0.1:8080',
+        target: 'http://159.75.123.224:8080',
         changeOrigin: true
       }
     }
