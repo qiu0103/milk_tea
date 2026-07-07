@@ -19,16 +19,30 @@ public class SmartOrderOptionMapper {
             return out;
         }
         for (OptionGroupSummary group : item.optionGroups()) {
-            String gn = group.groupName() == null ? "" : group.groupName();
-            if (isSugarGroup(gn) && !"any".equalsIgnoreCase(intent.sugarPreference())) {
-                pickByPriority(group, sugarPriority(intent.sugarPreference())).ifPresent(out::add);
-            } else if (isIceGroup(gn)) {
-                if (!intent.temperatures().isEmpty()) {
-                    pickByPriority(group, icePriority(intent.temperatures())).ifPresent(out::add);
-                }
-            }
+            pickForGroup(group, intent).ifPresent(out::add);
         }
         return out;
+    }
+
+    private java.util.Optional<SuggestedOptionDto> pickForGroup(OptionGroupSummary group, ParsedIntent intent) {
+        if (group.values() == null || group.values().isEmpty()) {
+            return java.util.Optional.empty();
+        }
+        String gn = group.groupName() == null ? "" : group.groupName();
+        if (isSugarGroup(gn) && !"any".equalsIgnoreCase(intent.sugarPreference())) {
+            java.util.Optional<SuggestedOptionDto> picked =
+                    pickByPriority(group, sugarPriority(intent.sugarPreference()));
+            if (picked.isPresent()) {
+                return picked;
+            }
+        } else if (isIceGroup(gn) && !intent.temperatures().isEmpty()) {
+            java.util.Optional<SuggestedOptionDto> picked = pickByPriority(group, icePriority(intent.temperatures()));
+            if (picked.isPresent()) {
+                return picked;
+            }
+        }
+        OptionValueSummary first = group.values().get(0);
+        return java.util.Optional.of(new SuggestedOptionDto(group.groupName(), first.valueId(), first.label()));
     }
 
     private boolean isSugarGroup(String name) {

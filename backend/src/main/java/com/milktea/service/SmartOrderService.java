@@ -146,15 +146,13 @@ public class SmartOrderService {
                     optionById.put(v.valueId(), new SuggestedOptionDto(g.groupName(), v.valueId(), v.label()));
                 }
             }
-            List<SuggestedOptionDto> options = new ArrayList<>();
+            List<SuggestedOptionDto> llmOptions = new ArrayList<>();
             for (Long oid : rec.suggestedOptionValueIds()) {
                 if (validOptionIds.contains(oid)) {
-                    options.add(optionById.get(oid));
+                    llmOptions.add(optionById.get(oid));
                 }
             }
-            if (options.isEmpty()) {
-                options = optionMapper.map(item, intent);
-            }
+            List<SuggestedOptionDto> options = mergeSuggestedOptions(item, intent, llmOptions);
             results.add(
                     new RecommendationDto(
                             rec.rank() > 0 ? rec.rank() : rank,
@@ -168,6 +166,37 @@ public class SmartOrderService {
             rank++;
         }
         return results;
+    }
+
+    /** 以规则映射为底，LLM 有效建议按规格栏名覆盖，保证每组恰好一项。 */
+    private List<SuggestedOptionDto> mergeSuggestedOptions(
+            CatalogItem item, ParsedIntent intent, List<SuggestedOptionDto> llmOptions) {
+        List<SuggestedOptionDto> defaults = optionMapper.map(item, intent);
+        if (llmOptions == null || llmOptions.isEmpty()) {
+            return defaults;
+        }
+        if (item.optionGroups() == null || item.optionGroups().isEmpty()) {
+            return List.of();
+        }
+        Map<String, SuggestedOptionDto> byGroup = new HashMap<>();
+        for (SuggestedOptionDto o : defaults) {
+            if (o.groupName() != null) {
+                byGroup.put(o.groupName(), o);
+            }
+        }
+        for (SuggestedOptionDto o : llmOptions) {
+            if (o.groupName() != null) {
+                byGroup.put(o.groupName(), o);
+            }
+        }
+        List<SuggestedOptionDto> merged = new ArrayList<>();
+        for (var g : item.optionGroups()) {
+            SuggestedOptionDto picked = byGroup.get(g.groupName());
+            if (picked != null) {
+                merged.add(picked);
+            }
+        }
+        return merged.isEmpty() ? defaults : merged;
     }
 
     private Map<Long, CatalogItem> indexById(List<CatalogItem> items) {
