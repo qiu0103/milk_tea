@@ -35,8 +35,9 @@ spring:
   sql:
     init:
       mode: always
+      encoding: UTF-8
       continue-on-error: true
-      schema-locations: classpath:db/migrate-order-status-to-varchar.sql,classpath:db/migrate-users-points.sql,classpath:db/migrate-user-point.sql,classpath:db/migrate-branch.sql,classpath:db/migrate-seed-products.sql,classpath:db/migrate-branch-daily-top-index.sql,classpath:db/migrate-pickup-estimate.sql,classpath:db/migrate-product-tags.sql,classpath:db/migrate-column-comments.sql,classpath:db/migrate-order-coupon.sql,classpath:db/migrate-user-coupon-index.sql,classpath:db/migrate-promo-gift.sql,classpath:db/migrate-birthday-coupon-channel.sql
+      schema-locations: classpath:db/migrate-order-status-to-varchar.sql,classpath:db/migrate-users-points.sql,classpath:db/migrate-user-point.sql,classpath:db/migrate-branch.sql,classpath:db/migrate-branch-daily-top-index.sql,classpath:db/migrate-pickup-estimate.sql,classpath:db/migrate-product-tags.sql,classpath:db/migrate-column-comments.sql,classpath:db/migrate-order-coupon.sql,classpath:db/migrate-user-coupon-index.sql,classpath:db/migrate-promo-gift.sql,classpath:db/migrate-birthday-coupon-channel.sql
       data-locations: classpath:db/seed-product-tags.sql
   data:
     redis:
@@ -85,8 +86,8 @@ milktea:
     low-stock-threshold: 5
 
   upload:
-    # 可通过环境变量 MILKTEA_UPLOAD_DIR 覆盖（建议使用绝对路径以便运维备份）
-    dir: ${MILKTEA_UPLOAD_DIR:./data/uploads}
+    # 默认与「cd backend && mvn spring-boot:run」配合使用，指向仓库根目录 data/uploads
+    dir: ${MILKTEA_UPLOAD_DIR:../data/uploads}
   jwt:
 #    secret: ${MILKTEA_JWT_SECRET:change-this-secret-to-at-least-256-bits-for-production-use-openssl-rand}
     secret: 6X6iyKpynUvQhbcWt4cfNbwl3XORP3wL1CEyAfXgE6f/1PuV2cxPSDBp/Ygd1ceC
@@ -122,6 +123,10 @@ milktea:
   smart-order:
     rate-limit-per-minute: 10
     cache-ttl-seconds: 0
+    stats:
+      enabled: ${MILKTEA_SMART_ORDER_STATS_ENABLED:true}
+      key-prefix: ${MILKTEA_SMART_ORDER_STATS_KEY_PREFIX:milktea:smart-order:stats:}
+      ttl-days: ${MILKTEA_SMART_ORDER_STATS_TTL_DAYS:90}
 
   coupon:
     eligible-cache-ttl-seconds: ${MILKTEA_COUPON_ELIGIBLE_CACHE_TTL_SECONDS:45}

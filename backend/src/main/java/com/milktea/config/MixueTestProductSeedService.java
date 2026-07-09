@@ -11,7 +11,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 public class MixueTestProductSeedService {
@@ -103,6 +106,7 @@ public class MixueTestProductSeedService {
 
     @Transactional
     public SeedResult seedAndSync() {
+        int purged = purgeGarbledCatalogDuplicates();
         int created = 0;
         int enriched = 0;
         int tagged = 0;
@@ -136,7 +140,47 @@ public class MixueTestProductSeedService {
             branchCatalogService.ensureProductRowsForEveryBranch(p);
             synced++;
         }
-        return new SeedResult(created, enriched, synced, tagged);
+        return new SeedResult(created, enriched, synced, tagged, purged);
+    }
+
+    /**
+     * Windows 下若未配置 {@code spring.sql.init.encoding=UTF-8}，SQL 种子脚本会把 UTF-8 中文按系统默认编码
+     * 写入库中；此处按价格+制作时长软删乱码副本，再由下方幂等种子补全正确名称。
+     */
+    private int purgeGarbledCatalogDuplicates() {
+        Set<String> catalogNames = CATALOG.stream().map(SeedProduct::name).collect(Collectors.toSet());
+        int purged = 0;
+        for (SeedProduct seed : CATALOG) {
+            List<Product> matches =
+                    productRepository.findByPriceAndPrepSecondsAndDeletedFalse(seed.price(), seed.prepSeconds());
+            List<Product> garbled =
+                    matches.stream().filter(p -> !catalogNames.contains(p.getName())).toList();
+            if (garbled.isEmpty()) {
+                continue;
+            }
+            boolean hasCanonical = matches.stream().anyMatch(p -> catalogNames.contains(p.getName()));
+            if (hasCanonical) {
+                for (Product p : garbled) {
+                    p.setDeleted(true);
+                    productRepository.save(p);
+                    purged++;
+                }
+                continue;
+            }
+            Product keep = garbled.stream().min(Comparator.comparing(Product::getId)).orElseThrow();
+            keep.setName(seed.name());
+            keep.setDescription(seed.description());
+            productRepository.save(keep);
+            purged++;
+            for (Product p : garbled) {
+                if (!p.getId().equals(keep.getId())) {
+                    p.setDeleted(true);
+                    productRepository.save(p);
+                    purged++;
+                }
+            }
+        }
+        return purged;
     }
 
     private Product newProductFromSeed(SeedProduct seed) {
@@ -208,7 +252,7 @@ public class MixueTestProductSeedService {
         return UPLOAD_IMAGES[Math.floorMod(index, UPLOAD_IMAGES.length)];
     }
 
-    public record SeedResult(int created, int enriched, int synced, int tagged) {}
+    public record SeedResult(int created, int enriched, int synced, int tagged, int purged) {}
 
     private static List<String> tags(String... codes) {
         return List.of(codes);

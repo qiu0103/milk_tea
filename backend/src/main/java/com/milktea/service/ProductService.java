@@ -98,7 +98,7 @@ public class ProductService {
     @Transactional(readOnly = true)
     public PageResponse<ProductDetailDto> listForAdmin(int page, int size) {
         PageRequest pr = PageRequest.of(normalizePage(page), clampSize(size), Sort.by(Sort.Direction.DESC, "id"));
-        Page<Product> result = productRepository.findAll(pr);
+        Page<Product> result = productRepository.findByDeletedFalse(pr);
         return mapPage(result, this::toDetailAdmin);
     }
 

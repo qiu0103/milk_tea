@@ -23,9 +23,10 @@ public class MixueTestProductSeeder implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) {
         MixueTestProductSeedService.SeedResult result = seedService.seedAndSync();
-        if (result.created() > 0 || result.enriched() > 0 || result.synced() > 0 || result.tagged() > 0) {
-            log.info("Mixue test catalog: created {}, enriched {}, tagged {}, ensured branch rows for {} products",
-                    result.created(), result.enriched(), result.tagged(), result.synced());
+        if (result.created() > 0 || result.enriched() > 0 || result.synced() > 0 || result.tagged() > 0
+                || result.purged() > 0) {
+            log.info("Mixue test catalog: purged {}, created {}, enriched {}, tagged {}, ensured branch rows for {} products",
+                    result.purged(), result.created(), result.enriched(), result.tagged(), result.synced());
         }
     }
 }

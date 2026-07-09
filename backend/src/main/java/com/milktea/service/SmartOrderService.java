@@ -12,8 +12,11 @@ import com.milktea.service.smartorder.ParsedIntent;
 import com.milktea.service.smartorder.SmartOrderCatalogLoader;
 import com.milktea.service.smartorder.SmartOrderFallbackRanker;
 import com.milktea.service.smartorder.SmartOrderFilter;
+import com.milktea.service.smartorder.SmartOrderMetrics;
 import com.milktea.service.smartorder.SmartOrderOptionMapper;
+import com.milktea.service.smartorder.SmartOrderOutcomes;
 import com.milktea.service.smartorder.SmartOrderRateLimiter;
+import com.milktea.service.smartorder.SmartOrderStatsRecorder;
 import com.milktea.web.dto.RecommendationDto;
 import com.milktea.web.dto.SuggestedOptionDto;
 import com.milktea.web.dto.smartorder.ParsedIntentDto;
@@ -22,6 +25,7 @@ import com.milktea.web.dto.smartorder.SmartRecommendResponse;
 import com.milktea.web.error.ApiException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -49,6 +53,8 @@ public class SmartOrderService {
     private final FallbackIntentParser fallbackIntentParser;
     private final SmartOrderFallbackRanker fallbackRanker;
     private final SmartOrderOptionMapper optionMapper;
+    private final SmartOrderMetrics metrics;
+    private final SmartOrderStatsRecorder statsRecorder;
 
     public SmartOrderService(
             BranchGateService branchGateService,
@@ -59,7 +65,9 @@ public class SmartOrderService {
             LlmProperties llmProperties,
             FallbackIntentParser fallbackIntentParser,
             SmartOrderFallbackRanker fallbackRanker,
-            SmartOrderOptionMapper optionMapper
+            SmartOrderOptionMapper optionMapper,
+            SmartOrderMetrics metrics,
+            SmartOrderStatsRecorder statsRecorder
     ) {
         this.branchGateService = branchGateService;
         this.rateLimiter = rateLimiter;
@@ -70,6 +78,8 @@ public class SmartOrderService {
         this.fallbackIntentParser = fallbackIntentParser;
         this.fallbackRanker = fallbackRanker;
         this.optionMapper = optionMapper;
+        this.metrics = metrics;
+        this.statsRecorder = statsRecorder;
     }
 
     public SmartRecommendResponse recommend(AuthUser user, SmartRecommendRequest req) {
@@ -81,10 +91,31 @@ public class SmartOrderService {
             throw ApiException.unprocessable("请输入点单需求");
         }
         branchGateService.requireOpenBranchForCustomer(req.branchId());
-        rateLimiter.check(user.id());
 
-        List<CatalogItem> catalog = catalogLoader.loadForBranch(req.branchId());
+        try {
+            rateLimiter.check(user.id());
+        } catch (ApiException ex) {
+            if (ex.getStatus() == HttpStatus.TOO_MANY_REQUESTS) {
+                safeIncrement(SmartOrderOutcomes.RATE_LIMITED);
+            }
+            throw ex;
+        }
+
+        try {
+            return metrics.recordRecommend(() -> doRecommend(req, query));
+        } catch (RuntimeException ex) {
+            safeIncrement(SmartOrderOutcomes.ERROR);
+            throw ex;
+        }
+    }
+
+    private SmartRecommendResponse doRecommend(SmartRecommendRequest req, String query) {
+        Long branchId = req.branchId();
+        statsRecorder.incrementDailyBranchCall(branchId);
+
+        List<CatalogItem> catalog = catalogLoader.loadForBranch(branchId);
         if (catalog.isEmpty()) {
+            safeIncrement(SmartOrderOutcomes.EMPTY_CATALOG);
             return SmartRecommendResponse.empty(query, "当前门店暂无可推荐商品");
         }
 
@@ -96,7 +127,7 @@ public class SmartOrderService {
             if (!llmProperties.isEnabled() || !llmClient.isConfigured()) {
                 throw new com.milktea.service.llm.LlmDisabledException();
             }
-            LlmRecommendResult llm = llmClient.recommend(query, catalog);
+            LlmRecommendResult llm = metrics.recordLlm(() -> llmClient.recommend(query, catalog));
             intent = llm.parsedIntent();
             List<CatalogItem> filtered = filter.apply(catalog, intent);
             if (filtered.size() < TOP_N) {
@@ -107,11 +138,13 @@ public class SmartOrderService {
             if (recommendations.isEmpty()) {
                 throw new RuntimeException("LLM 未返回有效推荐");
             }
+            safeIncrement(SmartOrderOutcomes.SUCCESS);
         } catch (Exception e) {
             log.warn("智能推荐走降级模式: {}", e.getMessage());
             degraded = true;
             intent = fallbackIntentParser.parse(query);
             recommendations = fallbackRanker.rank(catalog, intent, query);
+            safeIncrement(SmartOrderOutcomes.DEGRADED);
         }
 
         return new SmartRecommendResponse(
@@ -120,6 +153,14 @@ public class SmartOrderService {
                 degraded,
                 null,
                 recommendations);
+    }
+
+    private void safeIncrement(String outcome) {
+        try {
+            metrics.incrementRecommend(outcome);
+        } catch (Exception e) {
+            log.warn("smart order metrics increment failed: {}", e.getMessage());
+        }
     }
 
     private List<RecommendationDto> validateAndBuild(

@@ -270,7 +270,7 @@ EXPIRE
 spring:
   data:
     redis:
-      host: ${REDIS_HOST:159.75.123.224}
+      host: ${REDIS_HOST:127.0.0.1}
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD:}
       timeout: 2s

@@ -30,6 +30,12 @@ const routes = [
         meta: { hqOnly: true }
       },
       {
+        path: 'smart-order-stats',
+        name: 'smart-order-stats',
+        component: () => import('../views/SmartOrderStatsView.vue'),
+        meta: { hqOnly: true }
+      },
+      {
         path: 'branch-sales-live',
         name: 'branch-sales-live',
         component: () => import('../views/BranchSalesLiveScreen.vue'),
@@ -66,7 +72,7 @@ router.beforeEach((to, _from, next) => {
     next('/products')
     return
   }
-  if (auth.isBranchStaff && (to.path === '/products' || to.path === '/branches' || to.path === '/coupons')) {
+  if (auth.isBranchStaff && (to.path === '/products' || to.path === '/branches' || to.path === '/coupons' || to.path === '/smart-order-stats')) {
     next('/branch-products')
     return
   }

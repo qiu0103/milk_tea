@@ -1,5 +1,4 @@
-const BASE = 'http://159.75.123.224:8080/api'
-// const BASE = import.meta.env.VITE_API_BASE || 'http://159.75.123.224:8080/api'
+import { API_BASE } from './config'
 
 let authRedirecting = false
 
@@ -42,7 +41,7 @@ export function request({ url, method = 'GET', data, auth = true }) {
   }
   return new Promise((resolve, reject) => {
     uni.request({
-      url: BASE + url,
+      url: API_BASE + url,
       method,
       data,
       header: {

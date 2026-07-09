@@ -19,6 +19,7 @@
               <el-menu-item index="/coupons">优惠券</el-menu-item>
               <el-menu-item index="/orders">全部订单</el-menu-item>
               <el-menu-item index="/branch-daily-top">网点销量榜</el-menu-item>
+              <el-menu-item index="/smart-order-stats">智能点单统计</el-menu-item>
               <el-menu-item index="/branch-sales-live">销量实时大屏</el-menu-item>
             </el-sub-menu>
           </template>
