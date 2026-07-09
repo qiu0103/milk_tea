@@ -12,12 +12,12 @@ spring:
   datasource:
     # 本地默认 root/空密码；远程库请用环境变量覆盖（见 docs/人工配置说明.md）
     # zeroDateTimeBehavior：将库中 0000-00-00 读为 null，避免 DataReadException: Zero date value prohibited
-#    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://159.75.123.224:3306/milk_tea?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&createDatabaseIfNotExist=true&zeroDateTimeBehavior=convertToNull}
-#    username: ${SPRING_DATASOURCE_USERNAME:root}
-#    password: ${SPRING_DATASOURCE_PASSWORD:}
-    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://159.75.123.224:3306/milk_tea?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&createDatabaseIfNotExist=true&zeroDateTimeBehavior=convertToNull}
-    username: qiu
-    password: PY5D3pbTeRJZ8ZCh
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://127.0.0.1:3306/milk_tea?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&createDatabaseIfNotExist=true&zeroDateTimeBehavior=convertToNull}
+    username: ${SPRING_DATASOURCE_USERNAME:root}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+#    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://127.0.0.1:3306/milk_tea?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&createDatabaseIfNotExist=true&zeroDateTimeBehavior=convertToNull}
+#    username: qiu
+#    password: PY5D3pbTeRJZ8ZCh
     driver-class-name: com.mysql.cj.jdbc.Driver
     hikari:
       maximum-pool-size: ${SPRING_DATASOURCE_HIKARI_MAX_POOL_SIZE:20}
@@ -41,12 +41,12 @@ spring:
       data-locations: classpath:db/seed-product-tags.sql
   data:
     redis:
-#      host: ${REDIS_HOST:159.75.123.224}
-#      port: ${REDIS_PORT:6379}
-#      password: ${REDIS_PASSWORD:}
-      host: 10.0.0.6
-      port: 6379
-      password: 384815qw
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+#      host: 10.0.0.6
+#      port: 6379
+#      password: 384815qw
       timeout: 2s
 
 server:
@@ -86,8 +86,8 @@ milktea:
     low-stock-threshold: 5
 
   upload:
-    # 默认与「cd backend && mvn spring-boot:run」配合使用，指向仓库根目录 data/uploads
-    dir: ${MILKTEA_UPLOAD_DIR:../data/uploads}
+    # 建议用绝对路径；未设置时自动定位仓库根目录 data/uploads（兼容 IDEA 项目根与 cd backend）
+    dir: ${MILKTEA_UPLOAD_DIR:}
   jwt:
 #    secret: ${MILKTEA_JWT_SECRET:change-this-secret-to-at-least-256-bits-for-production-use-openssl-rand}
     secret: 6X6iyKpynUvQhbcWt4cfNbwl3XORP3wL1CEyAfXgE6f/1PuV2cxPSDBp/Ygd1ceC
