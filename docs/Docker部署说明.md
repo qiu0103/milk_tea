@@ -111,13 +111,14 @@ docker compose down -v       # 停服务并删除 MySQL/Redis/上传数据（慎
   └─ /api、/uploads → backend:8080
 后端 → mysql:3306、redis:6379
 上传文件 → 卷 uploads_data → /data/uploads
+演示商品图 → 镜像内 /opt/milktea/seed-uploads → 首次启动拷入卷（不覆盖已有文件）
 ```
 
 相关文件：
 
 - `docker-compose.yml` — 编排
 - `.env.example` — 环境变量模板
-- `backend/Dockerfile` — 后端镜像
+- `backend/Dockerfile` + `backend/docker-entrypoint.sh` — 后端镜像（含演示图灌入）
 - `deploy/nginx/Dockerfile` + `default.conf` — 前端构建与反代
 
 ---
