@@ -7,7 +7,10 @@
 **/target
 **/*.hprof
 **/*.class
-data
+# 构建上下文需要 data/uploads 作为演示商品图；其它本地数据仍排除
+data/*
+!data/uploads/
+!data/uploads/**
 tools
 perf
 fixtures
