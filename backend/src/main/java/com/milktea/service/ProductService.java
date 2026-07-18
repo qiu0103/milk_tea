@@ -22,13 +22,19 @@ import com.milktea.web.dto.ProductOptionGroupDto;
 import com.milktea.web.dto.ProductOptionValueDto;
 import com.milktea.web.dto.ProductSummaryDto;
 import com.milktea.web.error.ApiException;
+import org.hibernate.Hibernate;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @Service
 public class ProductService {
@@ -77,6 +83,7 @@ public class ProductService {
         return mapPage(result, bp -> toSummaryFromBranch(bp, thresh));
     }
 
+    @Transactional(readOnly = true)
     public ProductDetailDto getOnShelfForCustomer(AuthUser user, Long branchId, Long id) {
         if (user.role() != Role.CUSTOMER) {
             throw ApiException.forbidden("仅顾客可访问商品详情");
@@ -91,6 +98,10 @@ public class ProductService {
                 || p.getShelfStatus() != ProductShelfStatus.ON_SHELF
                 || bp.getSellableStatus() != BranchSellable.ONLINE) {
             throw ApiException.notFound("商品不存在或已下架");
+        }
+        Hibernate.initialize(p.getOptionGroups());
+        for (ProductOptionGroup g : p.getOptionGroups()) {
+            Hibernate.initialize(g.getValues());
         }
         return toDetailCustomer(p, bp.getInventory(), bp.getDailyInventory());
     }
@@ -166,22 +177,112 @@ public class ProductService {
         productTagService.replaceTagsOnProduct(p, req.tagIds());
     }
 
+    /**
+     * 按请求同步规格栏：带 id 的就地更新（保留选项值 ID），未带 id 的新建；未出现的旧栏删除。
+     * 避免每次保存都 orphanRemoval 重建 ID，导致购物车/待支付单里的 selectedOptionValueIds 失效。
+     */
     private void replaceOptionGroups(Product p, AdminProductRequest req) {
-        p.getOptionGroups().clear();
+        Map<Long, ProductOptionGroup> existingGroups = new HashMap<>();
+        for (ProductOptionGroup g : p.getOptionGroups()) {
+            if (g.getId() != null) {
+                existingGroups.put(g.getId(), g);
+            }
+        }
+
+        List<ProductOptionGroup> ordered = new ArrayList<>();
+        Set<Long> retainedGroupIds = new HashSet<>();
         for (AdminOptionGroupRequest gr : req.optionGroups()) {
-            ProductOptionGroup g = new ProductOptionGroup();
-            g.setProduct(p);
+            ProductOptionGroup g = resolveOptionGroup(p, existingGroups, gr.id());
+            if (g.getId() != null) {
+                retainedGroupIds.add(g.getId());
+            }
             g.setName(gr.name().trim());
             g.setSortOrder(gr.sortOrder());
-            for (AdminOptionValueRequest vr : gr.values()) {
-                ProductOptionValue v = new ProductOptionValue();
-                v.setGroup(g);
-                v.setLabel(vr.label().trim());
-                v.setSortOrder(vr.sortOrder());
+            syncOptionValues(g, gr.values());
+            ordered.add(g);
+        }
+
+        // 勿 clear()：orphanRemoval 会把仍要保留的栏也删掉并重建 ID
+        p.getOptionGroups().removeIf(g -> g.getId() != null && !retainedGroupIds.contains(g.getId()));
+        for (ProductOptionGroup g : ordered) {
+            if (!p.getOptionGroups().contains(g)) {
+                p.getOptionGroups().add(g);
+            }
+        }
+        p.getOptionGroups().sort(
+                (a, b) -> {
+                    int bySort = Integer.compare(a.getSortOrder(), b.getSortOrder());
+                    if (bySort != 0) {
+                        return bySort;
+                    }
+                    long aid = a.getId() == null ? Long.MAX_VALUE : a.getId();
+                    long bid = b.getId() == null ? Long.MAX_VALUE : b.getId();
+                    return Long.compare(aid, bid);
+                });
+    }
+
+    private static ProductOptionGroup resolveOptionGroup(
+            Product p, Map<Long, ProductOptionGroup> existingGroups, Long requestId) {
+        if (requestId != null && p.getId() != null) {
+            ProductOptionGroup existing = existingGroups.get(requestId);
+            if (existing != null && p.getId().equals(existing.getProduct().getId())) {
+                return existing;
+            }
+        }
+        ProductOptionGroup created = new ProductOptionGroup();
+        created.setProduct(p);
+        return created;
+    }
+
+    private static void syncOptionValues(ProductOptionGroup g, List<AdminOptionValueRequest> valueReqs) {
+        Map<Long, ProductOptionValue> existingValues = new HashMap<>();
+        for (ProductOptionValue v : g.getValues()) {
+            if (v.getId() != null) {
+                existingValues.put(v.getId(), v);
+            }
+        }
+
+        List<ProductOptionValue> ordered = new ArrayList<>();
+        Set<Long> retainedValueIds = new HashSet<>();
+        for (AdminOptionValueRequest vr : valueReqs) {
+            ProductOptionValue v = resolveOptionValue(g, existingValues, vr.id());
+            if (v.getId() != null) {
+                retainedValueIds.add(v.getId());
+            }
+            v.setLabel(vr.label().trim());
+            v.setSortOrder(vr.sortOrder());
+            ordered.add(v);
+        }
+
+        g.getValues().removeIf(v -> v.getId() != null && !retainedValueIds.contains(v.getId()));
+        for (ProductOptionValue v : ordered) {
+            if (!g.getValues().contains(v)) {
                 g.getValues().add(v);
             }
-            p.getOptionGroups().add(g);
         }
+        g.getValues().sort(
+                (a, b) -> {
+                    int bySort = Integer.compare(a.getSortOrder(), b.getSortOrder());
+                    if (bySort != 0) {
+                        return bySort;
+                    }
+                    long aid = a.getId() == null ? Long.MAX_VALUE : a.getId();
+                    long bid = b.getId() == null ? Long.MAX_VALUE : b.getId();
+                    return Long.compare(aid, bid);
+                });
+    }
+
+    private static ProductOptionValue resolveOptionValue(
+            ProductOptionGroup g, Map<Long, ProductOptionValue> existingValues, Long requestId) {
+        if (requestId != null && g.getId() != null) {
+            ProductOptionValue existing = existingValues.get(requestId);
+            if (existing != null && g.getId().equals(existing.getGroup().getId())) {
+                return existing;
+            }
+        }
+        ProductOptionValue created = new ProductOptionValue();
+        created.setGroup(g);
+        return created;
     }
 
     private ProductSummaryDto toSummaryFromBranch(BranchProduct bp, int lowStockThreshold) {

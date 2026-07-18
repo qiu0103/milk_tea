@@ -216,13 +216,15 @@ function categoryTagIdList(category) {
   return grp ? grp.tags.map((t) => t.id) : []
 }
 
-/** 将接口返回的 optionGroups 规整为表单可用的结构，并补齐默认 sortOrder。 */
+/** 将接口返回的 optionGroups 规整为表单可用的结构，并补齐默认 sortOrder；保留 id 以便保存时就地更新。 */
 function normalizeOptionGroups(raw) {
   const list = raw && raw.length ? raw : []
   return list.map((g, gi) => ({
+    id: g.id ?? null,
     name: g.name || '',
     sortOrder: typeof g.sortOrder === 'number' ? g.sortOrder : gi * 10,
-    values: (g.values && g.values.length ? g.values : [{ label: '', sortOrder: 0 }]).map((v, vi) => ({
+    values: (g.values && g.values.length ? g.values : [{ id: null, label: '', sortOrder: 0 }]).map((v, vi) => ({
+      id: v.id ?? null,
       label: v.label || '',
       sortOrder: typeof v.sortOrder === 'number' ? v.sortOrder : vi * 10
     }))
@@ -285,9 +287,10 @@ async function uploadImageFiles(files) {
 function addOptionGroup() {
   const n = form.value.optionGroups.length
   form.value.optionGroups.push({
+    id: null,
     name: '',
     sortOrder: n * 10,
-    values: [{ label: '', sortOrder: 0 }]
+    values: [{ id: null, label: '', sortOrder: 0 }]
   })
 }
 
@@ -300,7 +303,7 @@ function removeOptionGroup(gi) {
 function addOptionValue(gi) {
   const grp = form.value.optionGroups[gi]
   const vn = grp.values.length
-  grp.values.push({ label: '', sortOrder: vn * 10 })
+  grp.values.push({ id: null, label: '', sortOrder: vn * 10 })
 }
 
 /** 删除某一栏下的某个选项。 */
@@ -363,18 +366,19 @@ function resetForm() {
   }
 }
 
-/** 提交前过滤空栏名与空选项文案，生成与后端 AdminOptionGroupRequest 一致的结构。 */
+/** 提交前过滤空栏名与空选项文案，生成与后端 AdminOptionGroupRequest 一致的结构（含 id）。 */
 function buildOptionGroupsPayload() {
   return form.value.optionGroups
     .map((g) => {
       const name = (g.name || '').trim()
       const values = (g.values || [])
         .map((v) => ({
+          id: v.id ?? null,
           label: (v.label || '').trim(),
           sortOrder: v.sortOrder ?? 0
         }))
         .filter((v) => v.label.length > 0)
-      return { name, sortOrder: g.sortOrder ?? 0, values }
+      return { id: g.id ?? null, name, sortOrder: g.sortOrder ?? 0, values }
     })
     .filter((g) => g.name.length > 0 && g.values.length > 0)
 }

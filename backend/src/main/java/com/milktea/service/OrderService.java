@@ -388,10 +388,9 @@ public class OrderService {
 
         BigDecimal total = BigDecimal.ZERO;
         for (CartItem row : rows) {
-            List<Long> optIds = parseCartOptionIds(row.getSelectedOptionValueIdsJson());
+            Product p = productService.getSellableProductForBranchOrThrow(branch.getId(), row.getProductId());
+            List<Long> optIds = resolveCartOptionIdsForCheckout(p, row);
             CreateOrderLineRequest lineReq = new CreateOrderLineRequest(row.getProductId(), row.getQuantity(), optIds);
-            Product p =
-                    productService.getSellableProductForBranchOrThrow(branch.getId(), lineReq.productId());
             BigDecimal lineTotal = p.getPrice().multiply(BigDecimal.valueOf(lineReq.quantity()));
             total = total.add(lineTotal);
 
@@ -844,10 +843,94 @@ public class OrderService {
             if (json == null || json.isBlank()) {
                 return List.of();
             }
-            return objectMapper.readValue(json, new TypeReference<List<Long>>() {});
+            List<Long> ids = objectMapper.readValue(json, new TypeReference<List<Long>>() {});
+            return ids == null ? List.of() : ids;
         } catch (JsonProcessingException e) {
             throw ApiException.badRequest("购物车选项数据无效");
         }
+    }
+
+    /**
+     * 供购物车改数量等路径复用：校验/修复购物车行上的规格选项 ID（可能写回 {@link CartItem}）。
+     */
+    public List<Long> resolveAndRepairCartOptionIds(Product p, CartItem row) {
+        return resolveCartOptionIdsForCheckout(p, row);
+    }
+
+    /**
+     * 下单前解析购物车规格：ID 仍有效则直接用；若管理端重建规格导致 ID 失效，则按
+     * {@code optionsLabelSnapshot}（如「甜度：七分糖 · 冰量：少冰」）按栏名+文案重匹配并写回购物车。
+     */
+    private List<Long> resolveCartOptionIdsForCheckout(Product p, CartItem row) {
+        List<Long> optIds = parseCartOptionIds(row.getSelectedOptionValueIdsJson());
+        if (optionsMatchProduct(p, optIds)) {
+            return optIds;
+        }
+        List<Long> rematched = rematchOptionIdsFromLabelSnapshot(p, row.getOptionsLabelSnapshot());
+        if (rematched != null && optionsMatchProduct(p, rematched)) {
+            String json = normalizeCartOptionIdsJson(rematched);
+            row.setSelectedOptionValueIdsJson(json);
+            row.setUpdatedAt(Instant.now());
+            return rematched;
+        }
+        throw ApiException.badRequest(
+                "「" + p.getName() + "」规格已变更，请删除后重新选择规格再下单");
+    }
+
+    private boolean optionsMatchProduct(Product p, List<Long> optIds) {
+        try {
+            buildOptionsSnapshot(p, new CreateOrderLineRequest(p.getId(), 1, optIds));
+            return true;
+        } catch (ApiException ex) {
+            return false;
+        }
+    }
+
+    /**
+     * 将「甜度：七分糖 · 冰量：少冰」解析为当前商品对应选项 ID 列表；无法完整匹配时返回 null。
+     */
+    private List<Long> rematchOptionIdsFromLabelSnapshot(Product p, String labelSnapshot) {
+        if (labelSnapshot == null || labelSnapshot.isBlank()) {
+            return null;
+        }
+        List<ProductOptionGroup> groups = p.getOptionGroups();
+        if (groups.isEmpty()) {
+            return List.of();
+        }
+        Map<String, String> labelByGroupName = new HashMap<>();
+        for (String part : labelSnapshot.split(" · ")) {
+            String token = part == null ? "" : part.trim();
+            if (token.isEmpty()) {
+                continue;
+            }
+            int sep = token.indexOf('：');
+            if (sep < 0) {
+                sep = token.indexOf(':');
+            }
+            if (sep <= 0 || sep >= token.length() - 1) {
+                continue;
+            }
+            labelByGroupName.put(token.substring(0, sep).trim(), token.substring(sep + 1).trim());
+        }
+        List<Long> ids = new ArrayList<>(groups.size());
+        for (ProductOptionGroup g : groups) {
+            String want = labelByGroupName.get(g.getName());
+            if (want == null || want.isBlank()) {
+                return null;
+            }
+            ProductOptionValue matched = null;
+            for (ProductOptionValue v : g.getValues()) {
+                if (want.equals(v.getLabel())) {
+                    matched = v;
+                    break;
+                }
+            }
+            if (matched == null) {
+                return null;
+            }
+            ids.add(matched.getId());
+        }
+        return ids;
     }
 
     /** 已支付订单被用户限时退单后，恢复购物车行为 PAID 的行 */
@@ -893,7 +976,9 @@ public class OrderService {
 
         List<ProductOptionValue> resolved;
         if (preloadedOptionValues == null) {
-            resolved = productOptionValueRepository.findAllById(submitted);
+            resolved = submitted.isEmpty()
+                    ? List.of()
+                    : productOptionValueRepository.findAllByIdsWithGraph(submitted);
             if (resolved.size() != submitted.size()) {
                 throw ApiException.badRequest("包含无效的选项");
             }

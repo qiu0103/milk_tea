@@ -108,7 +108,9 @@ public class CartService {
             throw ApiException.conflict("只能修改购物车中的商品");
         }
         Product p = productService.getSellableProductForBranchOrThrow(b.getId(), c.getProductId());
-        String snapshotJson = orderService.validateOptionsAndSnapshotForProduct(p, parseIds(c.getSelectedOptionValueIdsJson()));
+        // 管理端重建规格后购物车可能仍存旧选项 ID：按下单同一规则尝试按文案修复
+        List<Long> optIds = orderService.resolveAndRepairCartOptionIds(p, c);
+        String snapshotJson = orderService.validateOptionsAndSnapshotForProduct(p, optIds);
         String label = labelsFromSnapshot(snapshotJson);
 
         c.setQuantity(req.quantity());

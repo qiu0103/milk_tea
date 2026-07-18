@@ -7,7 +7,9 @@ import com.milktea.domain.Product;
 import com.milktea.domain.ProductShelfStatus;
 import com.milktea.domain.ProductTagDefinition;
 import com.milktea.repository.BranchProductRepository;
+import org.hibernate.Hibernate;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -27,13 +29,19 @@ public class SmartOrderCatalogLoader {
         this.llmProperties = llmProperties;
     }
 
+    @Transactional(readOnly = true)
     public List<CatalogItem> loadForBranch(Long branchId) {
         List<BranchProduct> rows =
                 branchProductRepository.findSellableInStockCatalogForBranch(
                         branchId, BranchSellable.ONLINE, ProductShelfStatus.ON_SHELF);
         List<CatalogItem> items = new ArrayList<>();
         for (BranchProduct bp : rows) {
-            items.add(toCatalogItem(bp.getProduct()));
+            Product p = bp.getProduct();
+            Hibernate.initialize(p.getOptionGroups());
+            for (var g : p.getOptionGroups()) {
+                Hibernate.initialize(g.getValues());
+            }
+            items.add(toCatalogItem(p));
         }
         items.sort(Comparator.comparing(CatalogItem::productId).reversed());
         int max = llmProperties.getMaxCandidates();
