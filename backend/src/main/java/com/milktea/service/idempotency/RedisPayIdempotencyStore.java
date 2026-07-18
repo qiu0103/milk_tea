@@ -8,14 +8,18 @@ import com.milktea.config.IdempotencyProperties;
 import com.milktea.web.dto.PayResultDto;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 
+/**
+ * 支付幂等 Redis 实现。用属性开关而非 {@code @ConditionalOnBean(StringRedisTemplate)}，
+ * 避免组件扫描早于 Redis 自动配置导致 Bean 被跳过、NoOp 也未挂上。
+ */
 @Component
-@ConditionalOnBean(StringRedisTemplate.class)
+@ConditionalOnProperty(prefix = "milktea.idempotency.redis", name = "enabled", havingValue = "true")
 public class RedisPayIdempotencyStore implements PayIdempotencyStore {
 
     private static final Logger log = LoggerFactory.getLogger(RedisPayIdempotencyStore.class);

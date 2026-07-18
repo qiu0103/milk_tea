@@ -1,15 +1,14 @@
 package com.milktea.service.pickup;
 
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 import java.util.List;
 
-/** 无 Redis 时的降级实现：入队等待秒数直接查 MySQL，出队为 no-op。 */
+/** Redis 关闭时的降级实现：入队等待秒数直接查 MySQL，出队为 no-op。 */
 @Component
-@ConditionalOnMissingBean(StringRedisTemplate.class)
+@ConditionalOnProperty(prefix = "milktea.report.redis", name = "enabled", havingValue = "false")
 public class MysqlPickupQueueStore implements PickupQueueStore {
 
     private final PickupQueueWaitCalculator waitCalculator;

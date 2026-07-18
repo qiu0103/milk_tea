@@ -3,7 +3,7 @@ package com.milktea.service.promo;
 import com.milktea.config.PromoGiftProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
@@ -16,7 +16,7 @@ import java.time.format.DateTimeFormatter;
  * Redis 不可用时由 {@link PromoGiftService} 降级 MySQL 频控。
  */
 @Component
-@ConditionalOnBean(StringRedisTemplate.class)
+@ConditionalOnProperty(prefix = "milktea.report.redis", name = "enabled", havingValue = "true")
 public class PromoGiftRedisStore {
 
     private static final Logger log = LoggerFactory.getLogger(PromoGiftRedisStore.class);

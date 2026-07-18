@@ -6,7 +6,7 @@ import com.milktea.domain.ShopOrder;
 import com.milktea.repository.ShopOrderRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -20,7 +20,7 @@ import java.util.List;
  * 用于修复 Redis 与数据库不一致（如 Redis 故障、手动改库等）。
  */
 @Component
-@ConditionalOnBean(StringRedisTemplate.class)
+@ConditionalOnProperty(prefix = "milktea.report.redis", name = "enabled", havingValue = "true")
 public class PickupQueueReconcileJob {
 
     private static final Logger log = LoggerFactory.getLogger(PickupQueueReconcileJob.class);

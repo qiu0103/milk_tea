@@ -1,11 +1,12 @@
 package com.milktea.service.idempotency;
 
 import com.milktea.web.dto.PayResultDto;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
+/** 支付幂等 Redis 关闭时的兜底（与 {@link RedisPayIdempotencyStore} 互斥）。 */
 @Component
-@ConditionalOnMissingBean(RedisPayIdempotencyStore.class)
+@ConditionalOnProperty(prefix = "milktea.idempotency.redis", name = "enabled", havingValue = "false")
 public class NoOpPayIdempotencyStore implements PayIdempotencyStore {
 
     @Override

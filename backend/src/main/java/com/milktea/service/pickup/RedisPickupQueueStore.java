@@ -3,7 +3,7 @@ package com.milktea.service.pickup;
 import com.milktea.config.PickupQueueProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
@@ -14,9 +14,10 @@ import java.util.List;
  * 基于 Redis List + Hash + wait_total counter 的网点制作队列。
  * <p>
  * List 存订单 ID 顺序，Hash 存各订单 {@code prep_seconds_total}，counter 维护队列制作秒数总和；入队/出队通过 Lua 保证原子性。
+ * 与销量榜共用 Redis 开关（该开关会 Import RedisAutoConfiguration）。
  */
 @Component
-@ConditionalOnBean(StringRedisTemplate.class)
+@ConditionalOnProperty(prefix = "milktea.report.redis", name = "enabled", havingValue = "true")
 public class RedisPickupQueueStore implements PickupQueueStore {
 
     private static final Logger log = LoggerFactory.getLogger(RedisPickupQueueStore.class);

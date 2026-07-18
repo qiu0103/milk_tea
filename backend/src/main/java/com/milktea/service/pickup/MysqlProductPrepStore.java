@@ -3,8 +3,7 @@ package com.milktea.service.pickup;
 import com.milktea.domain.Product;
 import com.milktea.repository.ProductRepository;
 import com.milktea.web.error.ApiException;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.util.Collection;
@@ -12,9 +11,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** 无 Redis 时直接读 MySQL {@code products.prep_seconds}。 */
+/** Redis 关闭时直接读 MySQL {@code products.prep_seconds}。 */
 @Component
-@ConditionalOnMissingBean(StringRedisTemplate.class)
+@ConditionalOnProperty(prefix = "milktea.report.redis", name = "enabled", havingValue = "false")
 public class MysqlProductPrepStore implements ProductPrepStore {
 
     private static final int DEFAULT_PREP_SECONDS = 180;

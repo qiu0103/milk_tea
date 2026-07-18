@@ -5,7 +5,7 @@ import com.milktea.domain.Product;
 import com.milktea.repository.ProductRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
@@ -17,7 +17,7 @@ import java.util.Map;
 
 /** Redis Hash 缓存 {@code products.prep_seconds}，miss 时回填。 */
 @Component
-@ConditionalOnBean(StringRedisTemplate.class)
+@ConditionalOnProperty(prefix = "milktea.report.redis", name = "enabled", havingValue = "true")
 public class RedisProductPrepStore implements ProductPrepStore {
 
     private static final Logger log = LoggerFactory.getLogger(RedisProductPrepStore.class);
