@@ -3,7 +3,7 @@ package com.milktea.service.smartorder;
 import com.milktea.config.SmartOrderStatsProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
@@ -13,8 +13,12 @@ import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.Map;
 
+/**
+ * 与销量榜共用 Redis 开关：该开关为 true 时会 Import RedisAutoConfiguration。
+ * 不用 {@code @ConditionalOnBean(StringRedisTemplate)}，避免组件扫描早于 Redis 自动配置导致 Bean 被误跳过。
+ */
 @Component
-@ConditionalOnBean(StringRedisTemplate.class)
+@ConditionalOnProperty(prefix = "milktea.report.redis", name = "enabled", havingValue = "true")
 public class RedisSmartOrderStatsRecorder implements SmartOrderStatsRecorder {
 
     private static final Logger log = LoggerFactory.getLogger(RedisSmartOrderStatsRecorder.class);

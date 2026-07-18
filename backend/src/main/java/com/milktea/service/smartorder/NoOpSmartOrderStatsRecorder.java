@@ -1,13 +1,16 @@
 package com.milktea.service.smartorder;
 
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
 import java.util.Map;
 
+/**
+ * 销量榜 Redis 关闭时的兜底（与 {@link RedisSmartOrderStatsRecorder} 互斥）。
+ */
 @Component
-@ConditionalOnMissingBean(RedisSmartOrderStatsRecorder.class)
+@ConditionalOnProperty(prefix = "milktea.report.redis", name = "enabled", havingValue = "false")
 public class NoOpSmartOrderStatsRecorder implements SmartOrderStatsRecorder {
 
     @Override
