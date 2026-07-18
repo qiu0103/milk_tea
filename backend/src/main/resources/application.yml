@@ -89,8 +89,8 @@ milktea:
     # 建议用绝对路径；未设置时自动定位仓库根目录 data/uploads（兼容 IDEA 项目根与 cd backend）
     dir: ${MILKTEA_UPLOAD_DIR:}
   jwt:
-#    secret: ${MILKTEA_JWT_SECRET:change-this-secret-to-at-least-256-bits-for-production-use-openssl-rand}
-    secret: 6X6iyKpynUvQhbcWt4cfNbwl3XORP3wL1CEyAfXgE6f/1PuV2cxPSDBp/Ygd1ceC
+    # 生产务必用 MILKTEA_JWT_SECRET 覆盖（≥32 字符）；下方仅本地默认
+    secret: ${MILKTEA_JWT_SECRET:6X6iyKpynUvQhbcWt4cfNbwl3XORP3wL1CEyAfXgE6f/1PuV2cxPSDBp/Ygd1ceC}
     expiration-ms: 86400000
 
   report:
@@ -113,7 +113,8 @@ milktea:
   llm:
     enabled: ${MILKTEA_LLM_ENABLED:true}
     provider: deepseek
-    api-key: sk-55e1ceaa84034182914a66641c95bd74
+    # 生产/联调通过环境变量注入，禁止把真实 Key 写入仓库
+    api-key: ${MILKTEA_LLM_API_KEY:}
     base-url: ${MILKTEA_LLM_BASE_URL:https://api.deepseek.com}
     model: ${MILKTEA_LLM_MODEL:deepseek-chat}
     timeout-ms: ${MILKTEA_LLM_TIMEOUT_MS:15000}

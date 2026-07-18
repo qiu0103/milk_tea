@@ -1,0 +1,24 @@
+# Local / secrets
+.env
+.env.local
+.env.*.local
+
+# Runtime / IDE
+.idea/
+.vscode/
+*.iml
+*.log
+thr.txt
+tmp_token.txt
+jmeter.log
+
+# Build / local data
+data/
+**/target/
+**/node_modules/
+**/dist/
+**/unpackage/
+
+# Demo / dump artifacts (do not ship)
+backend/src/main/java/heap.hprof
+backend/src/main/java/*.class

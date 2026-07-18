@@ -1,0 +1,10 @@
+# 生产使用云 Redis 时叠加此文件，不启动 Compose 自带的 redis 容器
+# 用法：docker compose -f docker-compose.yml -f docker-compose.cloud-redis.yml up -d --build
+services:
+  redis:
+    profiles: ["never-start"]
+
+  backend:
+    depends_on: !override
+      mysql:
+        condition: service_healthy

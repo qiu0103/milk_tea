@@ -1,0 +1,97 @@
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: milk_tea
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_USER: ${MYSQL_USER:-milktea}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-time-zone=+08:00
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: >
+      sh -c 'if [ -n "$$REDIS_PASSWORD" ]; then
+        redis-server --requirepass "$$REDIS_PASSWORD";
+      else
+        redis-server;
+      fi'
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "if [ -n \"$$REDIS_PASSWORD\" ]; then redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG; else redis-cli ping | grep -q PONG; fi",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/milk_tea?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&createDatabaseIfNotExist=true&zeroDateTimeBehavior=convertToNull
+      SPRING_DATASOURCE_USERNAME: ${MYSQL_USER:-milktea}
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD}
+      REDIS_HOST: ${REDIS_HOST:-redis}
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      MILKTEA_JWT_SECRET: ${MILKTEA_JWT_SECRET}
+      MILKTEA_UPLOAD_DIR: /data/uploads
+      MILKTEA_REPORT_REDIS_ENABLED: ${MILKTEA_REPORT_REDIS_ENABLED:-true}
+      MILKTEA_IDEMPOTENCY_REDIS_ENABLED: ${MILKTEA_IDEMPOTENCY_REDIS_ENABLED:-true}
+      MILKTEA_LLM_ENABLED: ${MILKTEA_LLM_ENABLED:-true}
+      MILKTEA_LLM_API_KEY: ${MILKTEA_LLM_API_KEY:-}
+      MILKTEA_LLM_BASE_URL: ${MILKTEA_LLM_BASE_URL:-https://api.deepseek.com}
+      MILKTEA_LLM_MODEL: ${MILKTEA_LLM_MODEL:-deepseek-chat}
+      MILKTEA_ORDER_SNOWFLAKE_WORKER_ID: ${MILKTEA_ORDER_SNOWFLAKE_WORKER_ID:-0}
+    volumes:
+      - uploads_data:/data/uploads
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8080/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  web:
+    build:
+      context: .
+      dockerfile: deploy/nginx/Dockerfile
+      args:
+        VITE_API_BASE: ${VITE_API_BASE:-/api}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_started
+    ports:
+      - "${ADMIN_HTTP_PORT:-80}:80"
+      - "${CUSTOMER_HTTP_PORT:-8088}:8088"
+
+volumes:
+  mysql_data:
+  redis_data:
+  uploads_data:
