@@ -1,6 +1,6 @@
 # Docker 部署说明
 
-用 Docker Compose 一键拉起：**MySQL + Redis + 后端 + Nginx（管理端 :80 / 顾客 H5 :8088）**。
+用 Docker Compose 一键拉起：**MySQL + Redis + 后端 + Nginx（顾客 H5 :80 / 管理端 :8088）**。
 
 ---
 
@@ -45,7 +45,7 @@ docker compose -f docker-compose.yml -f docker-compose.cloud-redis.yml up -d --b
 | LLM Base URL / Model | `MILKTEA_LLM_BASE_URL` / `MILKTEA_LLM_MODEL` | DeepSeek 官方默认 |
 | 雪花 worker-id | `MILKTEA_ORDER_SNOWFLAKE_WORKER_ID` | `0`（多实例时每实例 0～31 互不相同） |
 | 前端 API 前缀 | `VITE_API_BASE` | `/api`（同源反代，一般不用改） |
-| 对外端口 | `ADMIN_HTTP_PORT` / `CUSTOMER_HTTP_PORT` | `80` / `8088` |
+| 对外端口 | `ADMIN_HTTP_PORT` / `CUSTOMER_HTTP_PORT` | `80` / `8088`（`:80` 为顾客 H5，`:8088` 为管理端） |
 
 ### 4. 首次上线还要准备的「数据」
 
@@ -86,8 +86,8 @@ docker compose exec -T mysql mysql -uroot -p"$MYSQL_ROOT_PASSWORD" milk_tea < do
 
 | 服务 | 地址 |
 |------|------|
-| 管理端 | `http://服务器IP/`（或 `ADMIN_HTTP_PORT`） |
-| 顾客 H5 | `http://服务器IP:8088/` |
+| 顾客 H5 | `http://服务器IP/`（默认端口 80） |
+| 管理端 | `http://服务器IP:8088/` |
 | API（经 Nginx） | `http://服务器IP/api/...` |
 | 后端健康检查（容器内） | `http://backend:8080/actuator/health` |
 
@@ -106,8 +106,8 @@ docker compose down -v       # 停服务并删除 MySQL/Redis/上传数据（慎
 
 ```text
 浏览器
-  ├─ :80   → web(Nginx) → admin 静态
-  ├─ :8088 → web(Nginx) → H5 静态
+  ├─ :80   → web(Nginx) → H5 静态
+  ├─ :8088 → web(Nginx) → admin 静态
   └─ /api、/uploads → backend:8080
 后端 → mysql:3306、redis:6379
 上传文件 → 卷 uploads_data → /data/uploads
